@@ -11,7 +11,11 @@
 
 ## 安装（酒馆「安装扩展」里填仓库地址）
 
-Host 侧需要能访问这个仓库地址（git 或 HTTPS 均可）。安装后目录名即仓库名 `baibai-a1111`。
+把本仓库地址填进 酒馆 → 扩展 → 安装扩展 即可，安装后目录名即仓库名 `baibai-a1111`。
+
+- GitHub/Gitee：`https://github.com/<账号>/baibai-a1111.git`
+- 本机自建：`http://127.0.0.1:8099/baibai-a1111.git`（用目录里的 `start-git-server.sh` 起 smart HTTP 服务，
+  已实测 `git clone` 在 protocol v0/v2 下均可用）
 
 装完重启酒馆 / 刷新，扩展列表出现 **柏宝绘 · A1111/Nightmare**。
 **不要与原版柏宝绘同时启用**：两者共用 `extension_settings['baibai_image']` 与同一套图库、楼层标记。
