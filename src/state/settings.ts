@@ -527,6 +527,17 @@ export interface AutoTagSettings {
   streamAnalysisBatchSize?: number;
   /** 可编辑提示词集(破限/后端规范/思维链);空串 = 回落内置默认。 */
   prompts: AutoTagPrompts;
+  /**
+   * A1111 渠道读取哪一族的提示词集。
+   *
+   * - `'auto'`(默认)= 跟随渠道面板的「底模族」,切底模即切口径;
+   * - `'anima'` / `'sdxl'` = 钉死这一族,不管面板选了什么。
+   *
+   * ⚠ 为什么要有钉死的选项:面板的底模族管的是**出图**,这里的口径管的是**写词**。
+   * 同一个服务端可以挂着 SDXL 底模却想沿用 Anima 那套(比如混跑),反之亦然;
+   * 更有用的是拿一条对话在两种口径下对比效果,而不必来回改面板设置。
+   */
+  a1111SpecScope: AutoTagSpecScope;
 }
 
 /**
@@ -1415,6 +1426,9 @@ E. 分页规划
  * 时保留,{{^nl}}…{{/nl}} 只在关闭时保留(展开见 autoTag/prompt.ts 的 expandNlSections)。
  * NAI 的两份内置默认靠它在开关两侧共用一份文本;开启侧展开后与 0.3.0 的内置文本逐字相同。
  */
+/** A1111 渠道取哪一族提示词集:auto 跟面板,另两个钉死。 */
+export type AutoTagSpecScope = 'auto' | 'anima' | 'sdxl';
+
 export interface AutoTagPrompts {
   /** 破限词:置顶 system,降低副 API 拒答率。 */
   jailbreak: string;
@@ -1439,8 +1453,24 @@ export interface AutoTagPrompts {
    *  它讲的是 Anima 的 danbooru 口径,以及「Anima 不吃权重语法、NAI 吃」这条分界——
    *  与 comfy / nai 两份都不可互换(混用会让 LLM 两套语法一起写)。 */
   webuiSpec: string;
-  /** A1111 / Nightmare 思维链;留空回落内置默认(DEFAULT_WEBUI_THINKING)。 */
+  /** A1111 / Nightmare(Anima)思维链;留空回落内置默认(DEFAULT_WEBUI_THINKING)。 */
   webuiThinking: string;
+  /** SDXL 破限词;留空回落内置默认(DEFAULT_SDXL_JAILBREAK)。
+   *  与通用破限词分开,是因为它是唯一能早于材料把「这次按 SDXL 口径写」钉死的位置:
+   *  通用那份只讲材料处理,模型会在 tag 串与自然句之间摇摆。 */
+  sdxlJailbreak: string;
+  /** SDXL 规范;留空回落内置默认(DEFAULT_SDXL_SPEC)。与 webuiSpec(Anima)不可互换:
+   *  SDXL 要连贯短句、负面 5~8 词、风格词唯一、主体别贴边;Anima 要 danbooru tag 串。 */
+  sdxlSpec: string;
+  /** SDXL 思维链;留空回落内置默认(DEFAULT_SDXL_THINKING)。
+   *  自查项必须是 SDXL 规范教过的(短句/负面长度/风格唯一/别贴边),
+   *  拿 Anima 那份会问它「有没有混入权重语法」——SDXL 规范没教这条。 */
+  sdxlThinking: string;
+}
+
+/** 未知值一律 auto(跟面板),不把老配置钉到某一族上。 */
+export function normalizeA1111SpecScope(value: unknown): AutoTagSpecScope {
+  return value === 'anima' || value === 'sdxl' ? value : 'auto';
 }
 
 export interface ImageSettings {
@@ -1644,7 +1674,11 @@ function defaults(): ImageSettings {
         naiV5Thinking: '',
         webuiSpec: '',
         webuiThinking: '',
+        sdxlJailbreak: '',
+        sdxlSpec: '',
+        sdxlThinking: '',
       },
+      a1111SpecScope: 'auto',
     },
     excludes: excludesDefaults(),
     storage: { saveAsJpeg: true },
@@ -2295,8 +2329,12 @@ function normalize(raw: unknown): ImageSettings {
         naiV5Thinking: typeof rp.naiV5Thinking === 'string' ? rp.naiV5Thinking : '',
         webuiSpec: typeof rp.webuiSpec === 'string' ? rp.webuiSpec : '',
         webuiThinking: typeof rp.webuiThinking === 'string' ? rp.webuiThinking : '',
+        sdxlJailbreak: typeof rp.sdxlJailbreak === 'string' ? rp.sdxlJailbreak : '',
+        sdxlSpec: typeof rp.sdxlSpec === 'string' ? rp.sdxlSpec : '',
+        sdxlThinking: typeof rp.sdxlThinking === 'string' ? rp.sdxlThinking : '',
       };
     })(),
+    a1111SpecScope: normalizeA1111SpecScope(rt.a1111SpecScope),
   };
   merged.excludes = normalizeExcludes(r.excludes);
   // 存储行为:嵌套对象逐字段兜底(老数据无 storage 键 → 默认关)

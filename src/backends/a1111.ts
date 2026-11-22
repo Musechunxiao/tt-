@@ -62,6 +62,16 @@ export interface A1111Settings {
   portraitSize: string;
   /** 横屏尺寸,如 1216×832。 */
   landscapeSize: string;
+  /**
+   * 上次点选的基础词套 id(如 `gufeng` / `sd_gufeng`),空串=没选过。
+   *
+   * ⚠ 为什么落盘而不是用面板里的 ref:面板关闭再打开、切页签、KeepAlive 失效都会
+   * 重建组件,ref 一归零下拉就弹回「选一套…」——用户会以为自己的选择丢了。
+   * 存进设置后,下拉值由「上次点了哪套」恢复,只有用户自己切换时才变。
+   */
+  presetId: string;
+  /** 上次点选的画幅套 id(如 `2x3` / `s2x3`),空串=没选过。语义同 presetId。 */
+  sizeId: string;
 }
 
 export function a1111Defaults(): A1111Settings {
@@ -81,6 +91,8 @@ export function a1111Defaults(): A1111Settings {
     negativePrompt: 'lowres, bad anatomy, worst quality, low quality',
     portraitSize: '832×1216',
     landscapeSize: '1216×832',
+    presetId: '',
+    sizeId: '',
   };
 }
 
@@ -121,6 +133,10 @@ export function normalizeA1111(raw: unknown, d: A1111Settings): A1111Settings {
     qualityTags: text(r.qualityTags, d.qualityTags),
     negativePrompt: text(r.negativePrompt, d.negativePrompt),
     portraitSize: text(r.portraitSize, d.portraitSize) || d.portraitSize,
+    // 不做 id 合法性校验:套词表按族分两套,校验要先知道族,而族本身在归一之后才定。
+    // 面板用 xxxById 查表,查不到就当没选过(见 WebUIPanel 的 presetIdOf)。
+    presetId: text(r.presetId, d.presetId).trim(),
+    sizeId: text(r.sizeId, d.sizeId).trim(),
     landscapeSize: text(r.landscapeSize, d.landscapeSize) || d.landscapeSize,
   };
 }

@@ -3,8 +3,9 @@ import { COMIC_VISUAL_RULES, NAI_INTERACTION_RULE } from '@/comic/rules';
 import { templateSupportsNegative } from '@/backends/comfyTemplates';
 import { getWorkflowPlaceholders } from '@/backends/comfyui';
 import { naiSupportsCharacterPrompts } from '@/backends/nai';
-import { DEFAULT_SDXL_SPEC, DEFAULT_SDXL_THINKING, DEFAULT_WEBUI_SPEC, DEFAULT_WEBUI_THINKING } from '@/backends/animaPrompt';
+import { DEFAULT_SDXL_JAILBREAK, DEFAULT_SDXL_SPEC, DEFAULT_SDXL_THINKING, DEFAULT_WEBUI_SPEC, DEFAULT_WEBUI_THINKING } from '@/backends/animaPrompt';
 import { normalizeA1111Family, type A1111Family } from '@/backends/a1111';
+import type { AutoTagSpecScope } from '@/state/settings';
 import type { Orientation } from '@/backends/size';
 import {
   cleanHistoryText,
@@ -78,14 +79,31 @@ export interface AutoTagEnvironment {
   comfy: ReturnType<typeof activeComfyPreset>;
   /** webui 渠道的底模族:决定用 Anima 那份规范还是 SDXL 那份。 */
   family: A1111Family;
+  /**
+   * 实际生效的提示词族。来源见 effectiveA1111SpecFamily:
+   * 设置里钉死了就用钉死的,auto 才跟随 family。
+   */
+  specFamily: A1111Family;
   profile: AutoTagProfile;
 }
+/**
+ * 实际生效的提示词族:设置里钉死了就用钉死的,`auto` 才跟随渠道面板的底模族。
+ *
+ * 分开的理由:面板的「底模族」管**出图**(决定尺寸桶、引擎裁切行为),
+ * 这里的口径管**写词**。同一个服务端可能挂着 SDXL 底模却想沿用 Anima 那套词
+ * (混跑、或做 A/B 对比),两者绑死会让对比必须来回改面板。
+ */
+export function effectiveA1111SpecFamily(family: A1111Family, scope: AutoTagSpecScope): A1111Family {
+  return scope === 'anima' || scope === 'sdxl' ? scope : family;
+}
+
 export function captureAutoTagEnvironment(profile = autoTagProfile()): AutoTagEnvironment {
   return {
     backend: settings.defaultBackend,
     nai: JSON.parse(JSON.stringify(settings.nai)),
     comfy: JSON.parse(JSON.stringify(activeComfyPreset())),
     family: normalizeA1111Family(settings.a1111.family),
+    specFamily: effectiveA1111SpecFamily(normalizeA1111Family(settings.a1111.family), settings.autoTag.a1111SpecScope),
     profile: { ...profile },
   };
 }
@@ -159,11 +177,12 @@ function backendPromptSpec(options: AutoTagSettings, nlOn: boolean, naiCharPromp
     return naiCharPromptsOn ? `${resolved}\n${NAI_INTERACTION_RULE}` : resolved;
   }
   if (environment.backend === 'webui') {
-    // A1111 / Nightmare:底模族不同,词形要求也不同(Anima 要 danbooru tag 串,
-    // SDXL 要连贯短句且负面更短)。用户在渠道面板选过族,这里按族取默认;
-    // 自定义过的 webuiSpec 只有一份,两种族都尊重它(改过的人自己知道在写哪族)。
-    const custom = (options.prompts?.webuiSpec ?? '').trim();
-    const fallback = environment.family === 'sdxl' ? DEFAULT_SDXL_SPEC : DEFAULT_WEBUI_SPEC;
+    // A1111 / Nightmare:两族词形要求不同,各有**独立的**编辑槽(webuiSpec / sdxlSpec)。
+    // 分槽而不是共用一份,是因为两族的输出契约互斥:共用时改了一份就等于改了两族,
+    // 想对比口径只能靠来回覆盖。族由 environment.specFamily 决定(见 effectiveA1111SpecFamily)。
+    const isSdxl = environment.specFamily === 'sdxl';
+    const custom = (isSdxl ? options.prompts?.sdxlSpec : options.prompts?.webuiSpec ?? '').trim();
+    const fallback = isSdxl ? DEFAULT_SDXL_SPEC : DEFAULT_WEBUI_SPEC;
     const template = expandNlSections(custom || fallback, nlOn);
     return template.replace(/\n{3,}/g, '\n\n').trim();
   }
@@ -204,11 +223,30 @@ function backendThinkingPrompt(options: AutoTagSettings, nlOn: boolean, naiCharP
   if (environment.backend === 'webui') {
     // 与上面那份规范配对:自查项必须是**同一族**规范教过的。
     // Anima 查权重语法混入,SDXL 查负面词长度与是否写成了短句 —— 互换会问规范没教的东西。
-    const custom = (options.prompts?.webuiThinking ?? '').trim();
-    const fallback = environment.family === 'sdxl' ? DEFAULT_SDXL_THINKING : DEFAULT_WEBUI_THINKING;
+    const isSdxl = environment.specFamily === 'sdxl';
+    const custom = (isSdxl ? options.prompts?.sdxlThinking : options.prompts?.webuiThinking ?? '').trim();
+    const fallback = isSdxl ? DEFAULT_SDXL_THINKING : DEFAULT_WEBUI_THINKING;
     return expandNlSections(custom || fallback, nlOn);
   }
   return expandNlSections((options.prompts?.comfyThinking ?? '').trim() || DEFAULT_COMFY_THINKING, nlOn);
+}
+
+/**
+ * 破限词取值:自定义优先,其次按生效族回落。
+ *
+ * - webui + specFamily=sdxl → sdxlJailbreak,再退通用 jailbreak,最后 DEFAULT_SDXL_JAILBREAK
+ * - 其余后端 / anima → jailbreak,再退 DEFAULT_JAILBREAK_PROMPT
+ *
+ * ⚠ 顺序是「族专属自定义 → 通用自定义 → 族内置 → 通用内置」。让通用自定义排在族内置之前,
+ * 是因为用户既然手写了破限词,就不该被 SDXL 内置那层输出口径盖掉——他明确表达过要什么。
+ */
+export function resolveJailbreak(options: AutoTagSettings, environment: AutoTagEnvironment): string {
+  const generic = (options.prompts?.jailbreak ?? '').trim();
+  if (environment.backend === 'webui' && environment.specFamily === 'sdxl') {
+    const own = (options.prompts?.sdxlJailbreak ?? '').trim();
+    return own || generic || DEFAULT_SDXL_JAILBREAK;
+  }
+  return generic || DEFAULT_JAILBREAK_PROMPT;
 }
 
 function recentFloors(context: STContext, targetFloor: number, count: number): number[] {
@@ -494,7 +532,9 @@ ${comicOn ? '共同画面约束要求的同格动作关系用 images[].interacti
   // 消息顺序与柏宝书摘要请求一致:破限 → 角色设定 → 主角设定 → 世界设定 → 任务规则 → 正文。
   const messages: ChatMsg[] = [];
   // 破限词与柏宝书同口径:留空回落内置默认(同款文本),永远置顶第一条 system。
-  const jailbreak = (options.prompts?.jailbreak ?? '').trim() || DEFAULT_JAILBREAK_PROMPT;
+  // A1111 且生效族为 SDXL 时改走 SDXL 版:它是唯一能早于材料钉死「按哪族写词」的位置,
+  // 通用那份只讲材料处理,模型会在 tag 串与自然句之间摇摆。
+  const jailbreak = resolveJailbreak(options, environment);
   if (jailbreak) messages.push({ role: 'system', content: jailbreak });
   if (charCard) messages.push({ role: 'system', content: buildCharCardSystem(charCard) });
   if (persona) messages.push({ role: 'system', content: buildPersonaSystem(persona) });

@@ -1,7 +1,13 @@
 <script setup lang="ts">
 import BbiSelect from '@/components/BbiSelect.vue';
 import BbiTextarea from '@/components/BbiTextarea.vue';
-import { DEFAULT_WEBUI_SPEC, DEFAULT_WEBUI_THINKING } from '@/backends/animaPrompt';
+import {
+  DEFAULT_SDXL_JAILBREAK,
+  DEFAULT_SDXL_SPEC,
+  DEFAULT_SDXL_THINKING,
+  DEFAULT_WEBUI_SPEC,
+  DEFAULT_WEBUI_THINKING,
+} from '@/backends/animaPrompt';
 import Collapsible from '@/components/Collapsible.vue';
 import ConfirmDialog from '@/components/ConfirmDialog.vue';
 import Icon from '@/components/Icon.vue';
@@ -22,6 +28,7 @@ import {
   DEFAULT_NAI_V5_THINKING,
   IMAGE_DISPLAY_SIZES,
   newChannel,
+  normalizeA1111SpecScope,
   sanitizeTagName,
   settings,
   type ApiChannel,
@@ -221,18 +228,47 @@ const TAG_PROMPT_METAS: TagPromptMeta[] = [
   {
     key: 'webuiSpec',
     label: 'A1111 / Anima 规范',
-    hint: '默认后端为 A1111(Nightmare)时拼进自动 tag 请求。留空时按渠道面板选的「底模族」回落：Anima 族用内置 Anima 规范（danbooru tag 串、不吃 (tag:1.2)）；SDXL 族用内置 SDXL 规范（连贯英文短句、负面 5~8 词、风格词只写一个、主体别贴边）。一旦在这里填了内容，两种族都用你这份。支持 {{#nl}}…{{/nl}} / {{^nl}}…{{/nl}} 条件段。',
+    hint: 'A1111 渠道在「读取 Anima 口径」时拼进自动 tag 请求。讲的是 danbooru tag 串、以及「Anima 不吃 (tag:1.2) / :: / []、NAI 吃」这条分界。留空回落内置 Anima 规范。支持 {{#nl}}…{{/nl}} / {{^nl}}…{{/nl}} 条件段。',
     builtin: DEFAULT_WEBUI_SPEC,
     macros: NL_SECTION_MACROS,
   },
   {
     key: 'webuiThinking',
     label: 'A1111 / Anima 思维链',
-    hint: '默认后端为 A1111 时使用的输出前思考清单，与规范同族配对：Anima 族查景别唯一 / 有无 NAI 权重语法 / 质量词 / 多人绑定；SDXL 族查是否写成连贯短句 / 负面是否超 8 词 / 风格词是否唯一 / 主体是否贴边。留空按渠道面板的底模族回落对应内置。',
+    hint: '与「A1111 / Anima 规范」配对：查景别唯一、有无 NAI 权重语法、有无质量词、多人绑定与 negative 克制。留空回落内置。',
     builtin: DEFAULT_WEBUI_THINKING,
     macros: NL_SECTION_MACROS,
   },
+  {
+    key: 'sdxlJailbreak',
+    label: 'SDXL 破限词',
+    hint: 'A1111 渠道在「读取 SDXL 口径」时用它顶替通用破限词。它比通用那份多一节 SDXL 输出口径——破限词是唯一能早于所有材料把「按短句写、负面要短、风格唯一」钉死的位置。留空时：若有通用破限词则用通用那份，否则回落内置 SDXL 版。',
+    builtin: DEFAULT_SDXL_JAILBREAK,
+    macros: [],
+  },
+  {
+    key: 'sdxlSpec',
+    label: 'SDXL 规范',
+    hint: 'A1111 渠道在「读取 SDXL 口径」时拼进自动 tag 请求：连贯英文短句而非 tag 堆、负面 5~8 词、风格词只写一个、1024² 训练且非方图靠裁切所以主体别贴边。留空回落内置 SDXL 规范。支持 {{#nl}}…{{/nl}} / {{^nl}}…{{/nl}} 条件段。',
+    builtin: DEFAULT_SDXL_SPEC,
+    macros: NL_SECTION_MACROS,
+  },
+  {
+    key: 'sdxlThinking',
+    label: 'SDXL 思维链',
+    hint: '与「SDXL 规范」配对：查主提示词是否连贯短句、negative 是否超 8 词、风格词是否唯一、光线色调写足没有、主体是否贴边。留空回落内置。',
+    builtin: DEFAULT_SDXL_THINKING,
+    macros: NL_SECTION_MACROS,
+  },
 ];
+
+// 选择栏里那句「当前生效」:auto 时要说清面板选的是哪族,否则显示「跟随」等于没说。
+const effectiveSpecLabel = computed(() => {
+  const panel = settings.a1111.family === 'sdxl' ? 'SDXL' : 'Anima';
+  const scope = settings.autoTag.a1111SpecScope;
+  if (scope === 'auto') return `跟随底模族 → ${panel} 口径`;
+  return scope === 'sdxl' ? '已钉死 SDXL 口径' : '已钉死 Anima 口径';
+});
 
 // 正在编辑的提示词;draft 是草稿,点「完成」才写回 settings(取消则丢弃)。
 const editingTagPrompt = ref<TagPromptMeta | null>(null);
@@ -935,6 +971,28 @@ async function confirmUpdate() {
 
       <!-- 自定义提示词(与柏宝书同款入口,独立成区) -->
       <Collapsible title="自定义提示词" :open="false">
+        <!-- 读取哪一族:A1111 渠道专用。放最上面,因为它决定下面哪些条目会被用到,
+             看不到它会让人以为八份提示词是一次全发出去的。 -->
+        <div class="bbi-field">
+          <div class="bbi-field-head">
+            <span class="bbi-field-label">A1111 读取哪一族提示词</span>
+          </div>
+          <select
+            class="bbi-input bbi-select"
+            :value="settings.autoTag.a1111SpecScope"
+            @change="settings.autoTag.a1111SpecScope = normalizeA1111SpecScope(($event.target as HTMLSelectElement).value)"
+          >
+            <option value="auto">跟随渠道面板的底模族（默认）</option>
+            <option value="anima">钉死 Anima 口径</option>
+            <option value="sdxl">钉死 SDXL 口径</option>
+          </select>
+          <p class="bbi-field-hint">
+            只影响 A1111 渠道读哪一份破限词 / 规范 / 思维链，**不影响出图参数**（尺寸桶、采样器仍在渠道面板按底模族给）。
+            <br />留「跟随」时切底模即切口径；钉死某一族适合：服务端挂着 SDXL 底模但想沿用 Anima 那套词，
+            或者想用同一条对话在两种口径下对比效果，不必来回改面板。
+            <br />当前生效：<b>{{ effectiveSpecLabel }}</b>
+          </p>
+        </div>
         <ul class="bbi-prompt-list">
           <li v-for="m in TAG_PROMPT_METAS" :key="m.key" class="bbi-prompt-item">
             <button class="bbi-prompt-open" type="button" @click="openTagPrompt(m)">

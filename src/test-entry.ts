@@ -22,6 +22,7 @@ export {
 
 export {
   ANIMA_PROMPT_PRESETS,
+  DEFAULT_SDXL_JAILBREAK,
   DEFAULT_SDXL_SPEC,
   DEFAULT_SDXL_THINKING,
   DEFAULT_WEBUI_SPEC,
@@ -37,3 +38,6 @@ export {
   nightmareSizeById,
   nightmareSizePair,
 } from '@/backends/animaPrompt';
+
+export { effectiveA1111SpecFamily, resolveJailbreak, expandNlSections } from '@/autoTag/prompt';
+export { DEFAULT_JAILBREAK_PROMPT, normalizeA1111SpecScope } from '@/state/settings';

@@ -79,42 +79,66 @@ async function loadModels() {
   }
 }
 
-/** 套词与尺寸的当前选择(只驱动界面,不落盘:点了才写进设置)。 */
-const promptPreset = ref('');
-const sizePreset = ref('');
-const presetNote = ref('');
-
 /** 当前底模族决定用哪套词、哪套尺寸、哪份规范。 */
 const isSdxl = computed(() => settings.a1111.family === 'sdxl');
 const promptPresets = computed(() => (isSdxl.value ? SDXL_PROMPT_PRESETS : ANIMA_PROMPT_PRESETS));
 const sizePresets = computed(() => (isSdxl.value ? SDXL_SIZES : NIGHTMARE_SIZES));
 
+/**
+ * 两个下拉的选中值**从设置里读**,不用本地 ref。
+ *
+ * ⚠ 原先用 ref 存:面板一关一开、切页签、KeepAlive 失效都会重建组件,ref 归零,
+ * 下拉就弹回「选一套…」——用户会以为自己的选择丢了。
+ * 现在值的来源是 settings.a1111.presetId/sizeId(点选时写入),组件重建也照旧。
+ * 查不到(比如切了族、id 属于另一张表)就当没选过,不显示一个不存在的选项。
+ */
+const promptPreset = computed(() => {
+  const id = settings.a1111.presetId;
+  if (!id) return '';
+  return promptPresets.value.some(p => p.id === id) ? id : '';
+});
+const sizePreset = computed(() => {
+  const id = settings.a1111.sizeId;
+  if (!id) return '';
+  return sizePresets.value.some(s2 => s2.id === id) ? id : '';
+});
+// 提示语是本地态:它描述「刚才点的那一套」,重建后没有意义,归零即可。
+const presetNote = ref('');
+
 /** 拉取一套基础正负面词。会覆盖同名两栏,其余设置不动。 */
 function applyPreset(id: string) {
   const preset = isSdxl.value ? sdxlPresetById(id) : animaPresetById(id);
-  promptPreset.value = id;
   if (!preset) {
+    // 「选一套…」占位项:只清掉记住的 id,不动已写入的词(清空就等于替用户删内容)
+    settings.a1111.presetId = '';
     presetNote.value = '';
     return;
   }
   settings.a1111.qualityTags = preset.positive;
   settings.a1111.negativePrompt = preset.negative;
+  settings.a1111.presetId = id;
   presetNote.value = preset.note;
 }
 
 /** 拉取一组常见画幅,同时写竖屏与横屏。 */
 function applySize(id: string) {
   const pair = isSdxl.value ? sdxlSizePair(id) : nightmareSizePair(id);
-  sizePreset.value = id;
-  if (!pair) return;
+  if (!pair) {
+    settings.a1111.sizeId = '';
+    return;
+  }
   settings.a1111.portraitSize = pair.portraitSize;
   settings.a1111.landscapeSize = pair.landscapeSize;
+  settings.a1111.sizeId = id;
 }
 
-/** 切族时把两个下拉作废,免得拿着 anima 的选项名去 SDXL 里查。 */
+/**
+ * 切族时清掉记住的 id:anima 的 `gufeng` 在 SDXL 表里不存在,留着会让下拉显示
+ * 「选一套…」而内部还挂着一个查不到的 id。已写入的正负面词不动——那是用户的内容。
+ */
 function onFamilyChange() {
-  promptPreset.value = '';
-  sizePreset.value = '';
+  settings.a1111.presetId = '';
+  settings.a1111.sizeId = '';
   presetNote.value = '';
 }
 
@@ -301,7 +325,11 @@ function clearTest() {
               <span class="bbi-field-label">常见画幅(一次填左右两栏)</span>
             </div>
             <div class="field-row">
-              <select class="bbi-input bbi-select" v-model="sizePreset" @change="applySize(sizePreset)">
+              <select
+                class="bbi-input bbi-select"
+                :value="sizePreset"
+                @change="applySize(($event.target as HTMLSelectElement).value)"
+              >
                 <option value="">选一套…</option>
                 <option v-for="s in sizePresets" :key="s.id" :value="s.id">{{ s.label }}</option>
               </select>
@@ -318,7 +346,11 @@ function clearTest() {
             <span class="bbi-field-label">正向前缀(画风 / 基础词)</span>
           </div>
           <div class="field-row">
-            <select class="bbi-input bbi-select" v-model="promptPreset" @change="applyPreset(promptPreset)">
+            <select
+              class="bbi-input bbi-select"
+              :value="promptPreset"
+              @change="applyPreset(($event.target as HTMLSelectElement).value)"
+            >
               <option value="">选一套基础词…</option>
               <option v-for="p in promptPresets" :key="p.id" :value="p.id">{{ p.label }}</option>
             </select>
