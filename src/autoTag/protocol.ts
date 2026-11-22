@@ -47,6 +47,16 @@ export interface ImageInsertion {
   characters: ImageCharacterPrompt[];
   /** 画幅方向:模型只判横/竖,具体像素由用户在后端面板配置。漏给/乱给一律降级竖屏。 */
   size: Orientation;
+  /**
+   * 该画面对应的原文依据:必须是从它自己声明的 position 段落里**逐字摘抄**的短语。
+   *
+   * 为什么要有这个字段:模型跑偏时(TV 里换个题材、把上一楼画面套过来、或直接
+   * 照抄 few-shot 示例)产出的 tag 在语法上完全合法,单看 prompt 无法判定它是否
+   * 忠于正文。让它附带原文依据,校验就能把「画面在正文里找不到出处」这一类
+   * 幻觉挡在出图之前,而不是等用户看到一张不相干的图。
+   * 空串 = 模型没给(老协议/模型忽略该要求),此时不做强校验,只留痕。
+   */
+  evidence: string;
 }
 
 export interface ComicInteraction {
@@ -285,9 +295,13 @@ export function parseImagePlan(
     const characters = sanitizeCharacters(entry.characters, index);
     // 兼容模型按习惯返回 orientation / aspect 键
     const size = normalizeOrientation(entry.size ?? entry.orientation ?? entry.aspect);
+    // 依据只是校验用的旁证:解析失败不该吃掉这张图,交给下面的 grounding 校验决定
+    const evidence = typeof entry.evidence === 'string'
+      ? entry.evidence.trim().replace(/[\r\n]+/g, ' ')
+      : '';
     const visualState = parseVisualState(entry.visualState);
     const interactions = sanitizeInteractions(entry.interactions, index);
-    images.push({ position, sourceLine, tag, nl, negative, characters, size, ...(visualState ? { visualState } : {}),
+    images.push({ position, sourceLine, tag, nl, negative, characters, size, evidence, ...(visualState ? { visualState } : {}),
       ...(marker && position !== marker.position ? { earlyFrame: true } : {}),
       ...(interactions.length ? { interactions } : {}) });
   }

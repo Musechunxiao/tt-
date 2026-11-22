@@ -34,6 +34,7 @@ import {
   type CharTagField,
 } from '@/state/charTags';
 import { injectImageTags, parseImagePlan, type ImagePlan } from '@/autoTag/protocol';
+import { checkPlanGrounding } from '@/autoTag/grounding';
 import {
   clearAutoGenerateForFloor,
   consumeAutoGenerate,
@@ -338,6 +339,18 @@ async function runForFloor(floor: number, opts: RunOptions = {}): Promise<void> 
           ) {
             throw new Error('NAI 4.5/V5 建档必须附带 nl 外貌描述');
           }
+          // 画面是否真的出自正文:只挡「有依据却对不上/找不到」,依据缺失放过。
+          // 放在这里而不是解析里,是因为它要读 preparedTarget.segments,且失败应走重试。
+          if (!slot) {
+            const grounding = checkPlanGrounding(
+              candidate.images.map(image => ({
+                evidence: image.evidence,
+                position: image.position,
+                segments: preparedTarget.segments,
+              })),
+            );
+            if (grounding.ok === false) throw new Error(grounding.message);
+          }
           parsed.plan = candidate;
         };
         // 有重试时给 source 带上第几次,历史里两条记录一眼看出是重试关系
@@ -346,16 +359,22 @@ async function runForFloor(floor: number, opts: RunOptions = {}): Promise<void> 
           : retries > 0
             ? `自动 tag(第 ${floor} 楼 · 第 ${attempt + 1} 次)`
             : `自动 tag(第 ${floor} 楼)`;
+        // 重试不是「再问一遍」:上一轮为什么被判失败必须告诉模型,否则它会原样再错一次。
+        // 只在重试轮追加(首轮没有可说的),且作为独立 user 消息附在原文之后 ——
+        // 修改 system 契约会让两轮的口径不一致,历史里也更难对比。
+        const attemptMessages = attempt === 0 || !lastError
+          ? messages
+          : [...messages, { role: 'user' as const, content: `【上一轮的问题】\n${lastError}\n\n请针对上面的问题重写。不要重复同样的错误;正确的做法以系统消息里的规则为准。` }];
         if (channel) {
           const reasoningOverride=comicReasoningOverride(channel,reasoningMode);
-          await requestCompletion(channel, messages, {
+          await requestCompletion(channel, attemptMessages, {
             signal: controller.signal,
             source,
             validate,
             ...(reasoningOverride?{reasoningOverride}:{}),
           });
         } else {
-          await requestViaMainApi(messages, {
+          await requestViaMainApi(attemptMessages, {
             signal: controller.signal,
             source,
             validate,

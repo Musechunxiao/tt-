@@ -3,17 +3,17 @@
   "loading_order": 100,
   "requires": [],
   "optional": [],
-  "js": "dist/index.js?ver=0.4.29+a1111.5",
+  "js": "dist/index.js?ver=0.4.29+a1111.6",
   "author": "柏柏",
-  "version": "0.4.29+a1111.5",
+  "version": "0.4.29+a1111.6",
   "homePage": "https://github.com/stilljy-commits/ST-BaiBai-Image",
   "auto_update": false,
   "minimum_client_version": "1.12.13",
   "release_notes": [
-    "自定义提示词里新增 SDXL 三件套：SDXL 破限词、SDXL 规范、SDXL 思维链，与 Anima 那三份各自独立编辑。SDXL 破限词比通用那份多一节输出口径，是唯一能早于材料把「按短句写、负面要短、风格唯一」钉死的位置。",
-    "自定义提示词顶部新增「A1111 读取哪一族提示词」选择栏：跟随渠道面板的底模族（默认）/ 钉死 Anima / 钉死 SDXL。它只管读哪份破限词·规范·思维链，不管出图参数（尺寸桶与采样器仍按面板的底模族给），可用于混跑或同一条对话口径对比。",
-    "修复：渠道面板「正向前缀(基础词)」与「常见画幅」两个下拉，关闭面板再打开会弹回「选一套…」。现在点选结果落盘（presetId / sizeId），组件重建也照旧，只有使用者主动切换时才变。",
-    "修复：两处下拉原先 v-model 绑在只读 computed 上，Vue 会报写入失败导致显示不跟随；改为 :value + @change。",
-    "切底模族时只清掉记住的套词 id，已写入的正负面词不动（那是用户内容）。"
+    "修复「提取出来的提示词完全不符合剧情」的根因：few-shot 示例里写死的具体画面（1girl, short black hair, white dress / classroom, sunset）会被模型当成默认值照搬，正文写什么都出同一张图。示例改成槽位占位（<人数>, <景别>, <主体身份>, <当前衣着>, …），一个具体名词都不给；两族规范里的例句同样改成槽位顺序。",
+    "新增画面与正文的对应性校验：契约要求每张图附带 evidence（从它自己 position 那段逐字摘抄的短语），插件把它与那一段原文比对。依据在别段 → 判位置选错并指出正确的 P编号；哪儿都找不到 → 判跑偏。普通路径与流式路径同口径。",
+    "重试不再是「再问一遍」：上一轮被判失败的具体原因会作为追加消息喂回模型，让它知道错在哪。",
+    "修复：A1111 渠道此前从不请求动态 negative（negativeOn 恒 false），而 Anima/SDXL 两族规范都要求写本画面的 negative —— 规范教了、契约既不给键也不给规则。现在 webui 恒开，载荷的 negative_prompt 会拼上去。",
+    "修复：webui 契约原先让模型「按已下发的 ComfyUI 规范转义括号」，但 webui 下发的是 Anima/SDXL 规范，两条互相冲突。改为按本次下发的后端规范执行。"
   ]
 }

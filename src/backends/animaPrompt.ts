@@ -35,7 +35,7 @@ Anima 与 NAI 的提示词**不是同一套语法**，把 NAI 写法搬到 Anima
 - negative 键：只写本画面要排除的东西(多余的肢体、错的手、多余的人、画风冲突)，不要重复面板已经给过的通用负面词。
 - **不写质量词**：面板的「正面基础词」已经前缀了画风与质量，你重复写只会稀释。
 - 表情与视线每张都要写，用模型认识的标准词(smile、blush、looking at viewer…)，不要自创词组；别把中文感受直译成 tag。
-- 多人画面：每人的着装、动作、表情都要绑到该角色的特征词上(\`white dress on black hair girl\`)，共有特征只写一次，体型词也要绑定。
+- 多人画面：每人的着装、动作、表情都要绑到该角色的特征词上（形如「衣服 on 该人的发色 girl」），共有特征只写一次，体型词也要绑定。
 
 三、画幅(size 键)
 先定景别与主体的空间分布，再决定方向：群像、远景、横向互动写 landscape；单人、纵向站姿、面部特写写 portrait。方向必须与景别一致(wide shot 配 landscape，close-up 配 portrait)。取材时优先按人物体量判：一两个人近距离的写 portrait，三个以上或要交代环境的写 landscape。
@@ -183,7 +183,8 @@ export const DEFAULT_SDXL_SPEC = `【SDXL / A1111 提示词规范】
 二、输出契约（三个键）
 - tag 键：这里放**主提示词**。SDXL 上它应当是「一句到三句连贯英文」，按此顺序组织：
   主体与动作（谁在做什么，含身体部位与接触点）→ 外貌与衣着 → 表情与视线 → 场景 → 光线与色调 → 质感词。
-  例：\`a young woman with long black hair sits by a window, wearing a white dress, soft smile, looking at viewer, classroom, warm afternoon sunlight, shallow depth of field, detailed skin\`
+  形如：\`<谁> <在做什么，含身体部位与接触点>, <外貌与衣着>, <表情与视线>, <场景>, <光线与色调>, <质感>\`
+  ⚠ 上面只是**槽位顺序**，不是内容模板——一个具体名词都不要照搬，画面里的每一件东西都必须来自本次正文。
   ⚠ 仍然用逗号断句，但每段是短语或短句而不是单词堆。
 - nl 键：可留空。SDXL 上主提示词已经是自然语言，再叠一层只会重复；只有当 tag 键用了 tag 串写法时，才用 nl 补一句空间关系。
 - negative 键：**只写本画面要排除的东西，5~8 个词以内**。不要重复面板的通用负面词，不要写一长串解剖学术语。

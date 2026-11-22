@@ -41,3 +41,5 @@ export {
 
 export { effectiveA1111SpecFamily, resolveJailbreak, expandNlSections } from '@/autoTag/prompt';
 export { DEFAULT_JAILBREAK_PROMPT, normalizeA1111SpecScope } from '@/state/settings';
+
+export { checkGrounding, checkPlanGrounding, normalizeForMatch } from '@/autoTag/grounding';

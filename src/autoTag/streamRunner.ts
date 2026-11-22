@@ -17,6 +17,7 @@ import { readBookMemory } from '@/autoTag/bookMemory';
 import { applyPositionedCharRefs, resolveCharAnchors } from '@/autoTag/charAnchors';
 import { MarkerScanner, markerSegments, prefixBefore, replaceMarkers, findMarkers, stripMarkers, contextWithoutRepeatedTarget } from '@/autoTag/markers';
 import { injectImageTags, parseImagePlan, type ImageInsertion, type CharChange, type ImagePlan } from '@/autoTag/protocol';
+import { checkPlanGrounding } from '@/autoTag/grounding';
 import { rebaseImagePositions } from '@/autoTag/rebase';
 import { captureRenderProfile, type RenderProfile } from '@/autoTag/renderProfile';
 import { StreamRun, streamBatchSizes, type StreamJob } from '@/autoTag/streamCore';
@@ -394,6 +395,11 @@ async function analyze(s: Session, job: Job): Promise<Payload> {
       await completion(s, messages, job.controller.signal, raw => {
         responseChars = raw.length;
         const parsed = parseImagePlan(raw, target.segments, 1, 1, batch.markerTargets);
+        // 与 runner 同一口径:画面必须能在正文里找到出处,否则判失败走重试。
+        const grounding = checkPlanGrounding(
+          parsed.images.map(image => ({ evidence: image.evidence, position: image.position, segments: target.segments })),
+        );
+        if (grounding.ok === false) throw new Error(grounding.message);
         splitStreamBatch(parsed, batch);
         const plan = preparePlan(s, parsed, anchors, outfits);
         const image = plan.images[0];
