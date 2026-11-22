@@ -1,6 +1,7 @@
 export { assertPngBase64 as __assertPngBase64Shadow };
 export {
   A1111_SAMPLER_COMBOS,
+  normalizeA1111Family,
   A1111_SAMPLER_HINTS,
   A1111_SCHEDULER_HINTS,
   A1111BusyError,
@@ -21,8 +22,16 @@ export {
 
 export {
   ANIMA_PROMPT_PRESETS,
+  DEFAULT_SDXL_SPEC,
+  DEFAULT_SDXL_THINKING,
   DEFAULT_WEBUI_SPEC,
   DEFAULT_WEBUI_THINKING,
+  SDXL_PROMPT_PRESETS,
+  SDXL_SIZES,
+  specForFamily,
+  sdxlPresetById,
+  sdxlSizeById,
+  sdxlSizePair,
   NIGHTMARE_SIZES,
   animaPresetById,
   nightmareSizeById,

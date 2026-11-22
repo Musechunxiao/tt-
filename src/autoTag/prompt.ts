@@ -3,7 +3,8 @@ import { COMIC_VISUAL_RULES, NAI_INTERACTION_RULE } from '@/comic/rules';
 import { templateSupportsNegative } from '@/backends/comfyTemplates';
 import { getWorkflowPlaceholders } from '@/backends/comfyui';
 import { naiSupportsCharacterPrompts } from '@/backends/nai';
-import { DEFAULT_WEBUI_SPEC, DEFAULT_WEBUI_THINKING } from '@/backends/animaPrompt';
+import { DEFAULT_SDXL_SPEC, DEFAULT_SDXL_THINKING, DEFAULT_WEBUI_SPEC, DEFAULT_WEBUI_THINKING } from '@/backends/animaPrompt';
+import { normalizeA1111Family, type A1111Family } from '@/backends/a1111';
 import type { Orientation } from '@/backends/size';
 import {
   cleanHistoryText,
@@ -75,10 +76,18 @@ export interface AutoTagEnvironment {
   backend: BackendId;
   nai: NaiSettings;
   comfy: ReturnType<typeof activeComfyPreset>;
+  /** webui 渠道的底模族:决定用 Anima 那份规范还是 SDXL 那份。 */
+  family: A1111Family;
   profile: AutoTagProfile;
 }
 export function captureAutoTagEnvironment(profile = autoTagProfile()): AutoTagEnvironment {
-  return { backend: settings.defaultBackend, nai: JSON.parse(JSON.stringify(settings.nai)), comfy: JSON.parse(JSON.stringify(activeComfyPreset())), profile: { ...profile } };
+  return {
+    backend: settings.defaultBackend,
+    nai: JSON.parse(JSON.stringify(settings.nai)),
+    comfy: JSON.parse(JSON.stringify(activeComfyPreset())),
+    family: normalizeA1111Family(settings.a1111.family),
+    profile: { ...profile },
+  };
 }
 
 /**
@@ -100,7 +109,8 @@ export function expandNlSections(text: string, nlOn: boolean): string {
  * - comfyui → comfySpec(留空回落内置默认);{{nl}} 宏按自然语言开关展开/置空,
  *   自定义内容不含宏时开启开关会把自然语言规范追加在末尾(防止开关静默失效)。
  * - nai → 4.5/V5 取 naiV5Spec、其余模型取 naiSpec(留空各自回落内置默认)。
- * - webui → webuiSpec(留空回落内置默认,DEFAULT_WEBUI_SPEC):Anima 口径 + 与 NAI 的语法分界。
+ * - webui → webuiSpec(留空按 environment.family 回落 DEFAULT_WEBUI_SPEC 或 DEFAULT_SDXL_SPEC):
+ *   Anima 是 danbooru + 不认权重,SDXL 是连贯短句 + 负面要短,两份不可互换。
  * 两个后端都先展开自然语言条件段(expandNlSections)。
  */
 /**
@@ -149,9 +159,12 @@ function backendPromptSpec(options: AutoTagSettings, nlOn: boolean, naiCharPromp
     return naiCharPromptsOn ? `${resolved}\n${NAI_INTERACTION_RULE}` : resolved;
   }
   if (environment.backend === 'webui') {
-    // A1111 / Nightmare(Anima):把「Anima 不吃权重语法、NAI 吃」这条分界和输出契约喂进去。
-    // 原先这里 return ''，等于让 LLM 在没有任何口径下写词，换模型就整串失效。
-    const template = expandNlSections((options.prompts?.webuiSpec ?? '').trim() || DEFAULT_WEBUI_SPEC, nlOn);
+    // A1111 / Nightmare:底模族不同,词形要求也不同(Anima 要 danbooru tag 串,
+    // SDXL 要连贯短句且负面更短)。用户在渠道面板选过族,这里按族取默认;
+    // 自定义过的 webuiSpec 只有一份,两种族都尊重它(改过的人自己知道在写哪族)。
+    const custom = (options.prompts?.webuiSpec ?? '').trim();
+    const fallback = environment.family === 'sdxl' ? DEFAULT_SDXL_SPEC : DEFAULT_WEBUI_SPEC;
+    const template = expandNlSections(custom || fallback, nlOn);
     return template.replace(/\n{3,}/g, '\n\n').trim();
   }
   return '';
@@ -163,7 +176,7 @@ function backendPromptSpec(options: AutoTagSettings, nlOn: boolean, naiCharPromp
  * 拆成三份是因为思维链的槽位块要求填的每个字段,都得在同后端规范里有判据和词表:
  * V5 的规范讲的是 Base + Character Prompts,没有景别词表、没有横竖判据,也明令禁止
  * 邻接绑定——共用一份 ComfyUI 口径的思维链会让它被要求填规范从未教过的东西。
- * webui(Anima)有自己一份:它教的是 danbooru 口径与不给权重,自查项与 comfy 那份不同。
+ * webui 有两份(Anima / SDXL),按底模族选:自查项必须与同族规范一致,不可混用。
  */
 /** Marker tasks already have their scenes selected; open-ended selection remains for ordinary/supplemental analysis. */
 export type AutoTagPlanning = 'select-scenes' | 'fixed-markers';
@@ -189,8 +202,11 @@ function backendThinkingPrompt(options: AutoTagSettings, nlOn: boolean, naiCharP
     return expandNlSections(template, nlOn);
   }
   if (environment.backend === 'webui') {
-    // 与 webuiSpec 配对:自查项必须是那份规范教过的(景别唯一、权重语法、质量词、绑定)。
-    return expandNlSections((options.prompts?.webuiThinking ?? '').trim() || DEFAULT_WEBUI_THINKING, nlOn);
+    // 与上面那份规范配对:自查项必须是**同一族**规范教过的。
+    // Anima 查权重语法混入,SDXL 查负面词长度与是否写成了短句 —— 互换会问规范没教的东西。
+    const custom = (options.prompts?.webuiThinking ?? '').trim();
+    const fallback = environment.family === 'sdxl' ? DEFAULT_SDXL_THINKING : DEFAULT_WEBUI_THINKING;
+    return expandNlSections(custom || fallback, nlOn);
   }
   return expandNlSections((options.prompts?.comfyThinking ?? '').trim() || DEFAULT_COMFY_THINKING, nlOn);
 }

@@ -221,14 +221,14 @@ const TAG_PROMPT_METAS: TagPromptMeta[] = [
   {
     key: 'webuiSpec',
     label: 'A1111 / Anima 规范',
-    hint: '默认后端为 A1111(Nightmare)时拼进自动 tag 请求。它讲两件事：怎么从剧情里取画面（只取可视事实，镜头光线由模型补全但不许编造现场），以及 Anima 与 NAI 的语法分界——Anima 不吃 (tag:1.2) / :: / []，NAI 吃。换渠道时不要把这两份规范混着用。支持 {{#nl}}…{{/nl}} / {{^nl}}…{{/nl}} 条件段。留空用内置默认。',
+    hint: '默认后端为 A1111(Nightmare)时拼进自动 tag 请求。留空时按渠道面板选的「底模族」回落：Anima 族用内置 Anima 规范（danbooru tag 串、不吃 (tag:1.2)）；SDXL 族用内置 SDXL 规范（连贯英文短句、负面 5~8 词、风格词只写一个、主体别贴边）。一旦在这里填了内容，两种族都用你这份。支持 {{#nl}}…{{/nl}} / {{^nl}}…{{/nl}} 条件段。',
     builtin: DEFAULT_WEBUI_SPEC,
     macros: NL_SECTION_MACROS,
   },
   {
     key: 'webuiThinking',
     label: 'A1111 / Anima 思维链',
-    hint: '默认后端为 A1111 时使用的输出前思考清单，与「A1111 / Anima 规范」配套：核对景别唯一、有无 NAI 权重语法、有无质量词、多人绑定与 negative 克制。留空用内置默认。',
+    hint: '默认后端为 A1111 时使用的输出前思考清单，与规范同族配对：Anima 族查景别唯一 / 有无 NAI 权重语法 / 质量词 / 多人绑定；SDXL 族查是否写成连贯短句 / 负面是否超 8 词 / 风格词是否唯一 / 主体是否贴边。留空按渠道面板的底模族回落对应内置。',
     builtin: DEFAULT_WEBUI_THINKING,
     macros: NL_SECTION_MACROS,
   },

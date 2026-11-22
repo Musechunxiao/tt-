@@ -3,21 +3,17 @@
   "loading_order": 100,
   "requires": [],
   "optional": [],
-  "js": "dist/index.js?ver=0.4.29+a1111.3",
+  "js": "dist/index.js?ver=0.4.29+a1111.4",
   "author": "柏柏",
-  "version": "0.4.29+a1111.3",
+  "version": "0.4.29+a1111.4",
   "homePage": "https://github.com/stilljy-commits/ST-BaiBai-Image",
   "auto_update": false,
   "minimum_client_version": "1.12.13",
   "release_notes": [
-    "新增「A1111 / Anima 规范」与配套思维链(设置→自定义提示词)：自动 tag 请求会明确要求按剧情取可视事实、并讲清 Anima 与 NAI 是两套语法——Anima 不吃 (tag:1.2)/::/[]，NAI 才吃。原先 webui 后端拿不到任何规范。",
-    "渠道面板新增可拉取的基础词套：日漫/半写实/写实/少女/萝莉/人妻/古风/写真，一次填好正负面两栏。",
-    "尺寸栏新增 Nightmare 常见画幅(1:1、3:4、2:3、9:16、1:2)，一次写竖屏与横屏；给的都是 SDXL 桶值，不会被悄悄吸到别的尺寸。",
-    "其余 A1111 参数与 NAI / ComfyUI 渠道行为不变。",
-    "修 already rendering(HTTP 500)：撞上 Nightmare 渲染锁不再直接失败，改为退避等待重排(最长 4 分钟)，本客户端多次出图也会串行，不再自己撞自己。",
-    "采样器不再只有一项：面板改为真下拉，按 Nightmare 的「采样器 × 调度器」矩阵给全(8×3)，服务端清单会并入而不覆盖。",
-    "选了 LCM 时调度器自动按 Automatic 下发(它不吃 sigma 调度)。",
-    "出图返回按 PNG 严格校验(逐块 CRC + IEND)，截断或损坏的图片不会当成成功图入库。",
-    "其余 NAI / ComfyUI 渠道行为不变。"
+    "渠道面板新增「底模族」开关：Anima（danbooru tag 模型）/ SDXL（自然语言短句）。它决定自动 tag 用哪份规范、面板给哪套基础词与画幅。",
+    "新增「SDXL 规范」与配套思维链：SDXL 偏好连贯英文短句而非 tag 堆、负面词要短（5~8 词，长串会把画面压平）、风格词极敏感只写一个、1024² 训练且非方图靠裁切所以主体别贴边。anima 与 sdxl 两份规范与思维链互不串台。",
+    "新增 SDXL 基础词套 8 套（动漫/半写实/写实/少女/萝莉/人妻/古风/电影感）与 SDXL 画幅 6 档（1:1、4:5、3:4、2:3、9:16、16:9）。",
+    "native 归一口径：未知底模族一律回落 anima，老配置不会掉到 SDXL 口径上。",
+    "其余 A1111 参数与 NAI / ComfyUI 渠道行为不变。"
   ]
 }

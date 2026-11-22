@@ -10,8 +10,12 @@ import {
 import {
   ANIMA_PROMPT_PRESETS,
   NIGHTMARE_SIZES,
+  SDXL_PROMPT_PRESETS,
+  SDXL_SIZES,
   animaPresetById,
   nightmareSizePair,
+  sdxlPresetById,
+  sdxlSizePair,
 } from '@/backends/animaPrompt';
 import Collapsible from '@/components/Collapsible.vue';
 import Icon from '@/components/Icon.vue';
@@ -80,9 +84,14 @@ const promptPreset = ref('');
 const sizePreset = ref('');
 const presetNote = ref('');
 
+/** 当前底模族决定用哪套词、哪套尺寸、哪份规范。 */
+const isSdxl = computed(() => settings.a1111.family === 'sdxl');
+const promptPresets = computed(() => (isSdxl.value ? SDXL_PROMPT_PRESETS : ANIMA_PROMPT_PRESETS));
+const sizePresets = computed(() => (isSdxl.value ? SDXL_SIZES : NIGHTMARE_SIZES));
+
 /** 拉取一套基础正负面词。会覆盖同名两栏,其余设置不动。 */
 function applyPreset(id: string) {
-  const preset = animaPresetById(id);
+  const preset = isSdxl.value ? sdxlPresetById(id) : animaPresetById(id);
   promptPreset.value = id;
   if (!preset) {
     presetNote.value = '';
@@ -95,11 +104,18 @@ function applyPreset(id: string) {
 
 /** 拉取一组常见画幅,同时写竖屏与横屏。 */
 function applySize(id: string) {
-  const pair = nightmareSizePair(id);
+  const pair = isSdxl.value ? sdxlSizePair(id) : nightmareSizePair(id);
   sizePreset.value = id;
   if (!pair) return;
   settings.a1111.portraitSize = pair.portraitSize;
   settings.a1111.landscapeSize = pair.landscapeSize;
+}
+
+/** 切族时把两个下拉作废,免得拿着 anima 的选项名去 SDXL 里查。 */
+function onFamilyChange() {
+  promptPreset.value = '';
+  sizePreset.value = '';
+  presetNote.value = '';
 }
 
 /** 传输模式切换时把「上次的测试结果」作废,免得旧结论误导。 */
@@ -149,6 +165,20 @@ function clearTest() {
           />
           <p class="bbi-field-hint">
             冒号前的用户名任意,冒号后必须是服务端令牌;不鉴权的 A1111 可以留空。
+          </p>
+        </div>
+
+        <div class="bbi-field">
+          <div class="bbi-field-head">
+            <span class="bbi-field-label">底模族</span>
+          </div>
+          <select class="bbi-input bbi-select" v-model="settings.a1111.family" @change="onFamilyChange">
+            <option value="anima">Anima · danbooru tag 模型</option>
+            <option value="sdxl">SDXL · 自然语言短句</option>
+          </select>
+          <p class="bbi-field-hint">
+            决定自动 tag 用哪份规范，以及下面给哪套基础词与画幅。Anima 写 tag 串且不吃权重；
+            SDXL 要连贯短句、负面更短、非方图靠裁切（主体别贴边）。
           </p>
         </div>
 
@@ -273,11 +303,12 @@ function clearTest() {
             <div class="field-row">
               <select class="bbi-input bbi-select" v-model="sizePreset" @change="applySize(sizePreset)">
                 <option value="">选一套…</option>
-                <option v-for="s in NIGHTMARE_SIZES" :key="s.id" :value="s.id">{{ s.label }}</option>
+                <option v-for="s in sizePresets" :key="s.id" :value="s.id">{{ s.label }}</option>
               </select>
             </div>
             <p class="bbi-field-hint">
-              Nightmare 会把任意值吸到模型最近的桶,这里直接给桶值,免得以为写了 900×1300 就真出 900×1300。
+              <template v-if="isSdxl">SDXL 在 1024² 训练，非方图由引擎裁切，这里给桶值并让主体避开边缘。</template>
+              <template v-else>Nightmare 会把任意值吸到模型最近的桶，这里直接给桶值，免得以为写了 900×1300 就真出 900×1300。</template>
             </p>
           </div>
         </div>
@@ -289,12 +320,13 @@ function clearTest() {
           <div class="field-row">
             <select class="bbi-input bbi-select" v-model="promptPreset" @change="applyPreset(promptPreset)">
               <option value="">选一套基础词…</option>
-              <option v-for="p in ANIMA_PROMPT_PRESETS" :key="p.id" :value="p.id">{{ p.label }}</option>
+              <option v-for="p in promptPresets" :key="p.id" :value="p.id">{{ p.label }}</option>
             </select>
           </div>
-          <input class="bbi-input" type="text" v-model="settings.a1111.qualityTags" placeholder="anime coloring, cel shading" spellcheck="false" />
+          <input class="bbi-input" type="text" v-model="settings.a1111.qualityTags" placeholder="anime coloring, cel shading / 或 SDXL 的短句" spellcheck="false" />
           <p class="bbi-field-hint">
-            拼在每一张图最前面。A1111 是纯串渠道，不要写 (tag:1.2) 这类权重——那是 NAI 的语法。
+            <template v-if="isSdxl">SDXL 偏好连贯短句，套词本身就是示范；质量词（masterpiece/8k）收益极低。</template>
+            <template v-else>拼在每一张图最前面。Anima 是纯 tag 串渠道，不要写 (tag:1.2) 这类权重——那是 NAI 的语法。</template>
           </p>
           <p v-if="presetNote" class="bbi-field-hint">{{ presetNote }}</p>
         </div>

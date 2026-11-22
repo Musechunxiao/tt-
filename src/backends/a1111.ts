@@ -23,9 +23,25 @@ export function normalizeA1111Mode(value: unknown): A1111Mode {
   return value === 'direct' ? 'direct' : 'server';
 }
 
+/** 未知值一律按 anima(Nightmare 的默认底子),免得老配置掉到 SDXL 口径上写出不匹配的词。 */
+export function normalizeA1111Family(value: unknown): A1111Family {
+  return value === 'sdxl' ? 'sdxl' : 'anima';
+}
+
+/**
+ * 服务端跑的是哪一族模型。只影响**提示词规范与套词**,不影响请求体
+ * (A1111 协议里两者同构,差别全在词怎么写)。
+ *
+ * ⚠ 为什么必须用户选而不是自动探测:`/sdapi/v1/sd-models` 只回 id 与标题,
+ * 没有 family 字段,靠名字猜(SDXL 常带 xl)会误判动漫微调。让用户选一次更可靠。
+ */
+export type A1111Family = 'anima' | 'sdxl';
+
 export interface A1111Settings {
   /** 服务地址,如 http://127.0.0.1:8820 */
   url: string;
+  /** 底模族:决定自动 tag 用哪份规范、面板给哪套基础词与尺寸。 */
+  family: A1111Family;
   /** Basic 凭据原文 `用户名:令牌`;Nightmare 认冒号后的令牌。空串=不鉴权。 */
   auth: string;
   mode: A1111Mode;
@@ -54,6 +70,8 @@ export function a1111Defaults(): A1111Settings {
     url: 'http://127.0.0.1:8820',
     auth: '',
     mode: 'server',
+    // Nightmare 默认装的是 Anima 一类的动画底子;换成 SDXL 底模时在这里切。
+    family: 'anima',
     model: '',
     sampler: 'DPM++ 2M SDE',
     scheduler: 'Karras',
@@ -92,6 +110,7 @@ export function normalizeA1111(raw: unknown, d: A1111Settings): A1111Settings {
     url: text(r.url, d.url).trim() || d.url,
     auth: text(r.auth, d.auth).trim(),
     mode: normalizeA1111Mode(r.mode),
+    family: normalizeA1111Family(r.family),
     model: text(r.model, d.model).trim(),
     sampler: text(r.sampler, d.sampler).trim(),
     // 老值 'Automatic' 与 A1111 的语义 'Normal' 是同一档,统一成后者,免得下拉里悬空

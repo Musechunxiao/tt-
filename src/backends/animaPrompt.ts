@@ -150,6 +150,179 @@ export const NIGHTMARE_SIZES: NightmareSizePreset[] = [
   { id: '1x2', label: '1:2 · 640×1536', portrait: '640×1536', landscape: '1536×640' },
 ];
 
+/**
+ * SDXL 底模的规范。
+ *
+ * 与 Anima 那份的关键差别,也正是最容易被写错的地方:
+ * - SDXL 吃**自然语言整句**比吃 tag 串更好;tag 串是 SD 1.5 时代的习惯。
+ * - SDXL 的负面提示词要**克制**:它的 CFG 通常更低,长负面串会把画面拉平。
+ * - SDXL 有双文本编码器(base + refiner 那套),所以它对"风格词"很敏感,
+ *   写 anime/photo 这类会显著改画面,不像 Anima 那样被 tag 冲掉。
+ */
+export const DEFAULT_SDXL_SPEC = `【SDXL / A1111 提示词规范】
+你输出的内容会被直接发进 A1111 兼容接口(Nightmare)的 prompt，底模是 SDXL 一族（含各类 SDXL 微调）。
+
+零、SDXL 与 Anima / NAI 的差别（最容易错的地方）
+| 项 | SDXL（本渠道） | Anima | NAI 系 |
+|---|---|---|---|
+| 偏好写法 | **自然语言整句**最有效，tag 串是次选 | danbooru tag 串 | tag + 权重 |
+| 词数 | 30~60 词足够，写太长会互相打架 | 40 个 tag 以内 | 类似 |
+| 负面词 | **要短**，5~8 个词；长负面串会把画面压平 | 中等 | 中等 |
+| 权重 | 只认少量括号，不建议依赖 | 不认 | 认 |
+| 风格词 | 极敏感，写 anime / photo / 3d 会整体换皮 | 敏感度低 | 中等 |
+| 画幅 | 1024² 训练，非方图靠裁切，主体别贴边 | 见面板 | 见面板 |
+⇒ 本渠道优先写**连贯的英文句子**，词与词之间用逗号断句即可，不要堆成 tag 串。
+
+一、任务：从对话剧情里取画面
+- 只取**可视事实**：在场人物、外貌、衣着、动作与接触点、表情视线、场景、道具。
+- 不取：心理活动、对白、旁白、时间跨度叙述。
+- 镜头、光线、色调、景深**由你补全**——SDXL 对光影词反应很好，这是它相对 tag 模型的优势，务必写足。
+- 补全只限"怎么拍"，不得编造"画面里有什么"。
+- 人数必须与正文一致；同人角色可用 \`character name \\(copyright name\\)\` 的 danbooru 写法，但 SDXL 不保证认识，认不出时会退化成"看起来像的人"，这是预期行为，不必改写。
+
+二、输出契约（三个键）
+- tag 键：这里放**主提示词**。SDXL 上它应当是「一句到三句连贯英文」，按此顺序组织：
+  主体与动作（谁在做什么，含身体部位与接触点）→ 外貌与衣着 → 表情与视线 → 场景 → 光线与色调 → 质感词。
+  例：\`a young woman with long black hair sits by a window, wearing a white dress, soft smile, looking at viewer, classroom, warm afternoon sunlight, shallow depth of field, detailed skin\`
+  ⚠ 仍然用逗号断句，但每段是短语或短句而不是单词堆。
+- nl 键：可留空。SDXL 上主提示词已经是自然语言，再叠一层只会重复；只有当 tag 键用了 tag 串写法时，才用 nl 补一句空间关系。
+- negative 键：**只写本画面要排除的东西，5~8 个词以内**。不要重复面板的通用负面词，不要写一长串解剖学术语。
+- **不写质量词**：masterpiece / best quality / 8k / ultra detailed 在 SDXL 上收益极低，写多反而抢权重。面板的正面基础词已含必要项。
+- 风格词只写一个：选了 anime 就别再写 photorealistic。
+
+三、画幅(size 键)
+SDXL 在 1024² 上训练，非方图是**先按比例裁切**而不是缩放画布：
+- 单人、面部特写、纵向站姿 → portrait；
+- 群像、远景、横向互动、要交代环境 → landscape；
+- 主体**不要贴边**：裁切会削掉贴边部分，构图描述里把人物放在画面中段。
+方向必须与景别一致（wide shot 配 landscape，close-up 配 portrait）。
+
+四、自查（落笔前过一遍）
+- 主提示词是不是连贯短句，而不是 40 个孤立 tag？
+- 有没有堆质量词（masterpiece / best quality / 8k）？有就删。
+- negative 是不是超过 8 个词？是就砍到只留本画面真正要排除的。
+- 风格词是不是只写了一个？
+- 光线与色调写了吗？（这是 SDXL 最吃的一档，别省）
+- 主体有没有贴边、会不会被非方图裁切削掉？
+- 有没有把心理、对白写进提示词？`;
+
+/** 设置里「SDXL 思维链」的内置默认。 */
+export const DEFAULT_SDXL_THINKING = `输出前按顺序核对，只核对不预写答案：
+1. 本画面的可视事实：谁在场、在做什么（身体部位 + 接触点）、穿什么、什么表情、看哪里、在哪里。
+2. 主提示词是否写成了连贯短句（不是孤立 tag 堆）；顺序是否为主体动作 → 外貌衣着 → 表情视线 → 场景 → 光线色调 → 质感。
+3. 光线与色调有没有写足；风格词是否只有一个。
+4. negative 是否不超过 8 个词，且只含本画面特有项。
+5. 是否混入质量词；是否把心理/对白写进了提示词。
+6. 方向与景别是否一致；主体是否远离画面边缘（非方图会裁切）。
+全部为是才输出。`;
+
+export interface SdxlPromptPreset {
+  id: string;
+  label: string;
+  positive: string;
+  negative: string;
+  note: string;
+}
+
+/**
+ * SDXL 的基础词套。风格上刻意写成**短句 + 质感**，而不是 tag 串——
+ * 这是 SDXL 与 Anima 在词形上的主要差别，套词本身就是一份示范。
+ */
+export const SDXL_PROMPT_PRESETS: SdxlPromptPreset[] = [
+  {
+    id: 'sd_anime',
+    label: 'SDXL 动漫 · 动画色',
+    positive: 'anime illustration, clean lineart, cel shading, vibrant colors, soft lighting, detailed eyes',
+    negative: 'photorealistic, 3d render, blurry, sketch, jpeg artifacts',
+    note: 'SDXL 的风格词很敏感：只写 anime illustration 就够，别叠 photorealistic。',
+  },
+  {
+    id: 'sd_semi',
+    label: 'SDXL 半写实 · 2.5D',
+    positive: 'semi-realistic digital painting, 2.5d, detailed shading, soft rim light, painterly texture, detailed face',
+    negative: 'flat color, cartoon, chibi, oversaturated, plastic skin',
+    note: '介于动画与照片之间，SDXL 上这一档最稳，容错最高。',
+  },
+  {
+    id: 'sd_photo',
+    label: 'SDXL 写实 · 照片',
+    positive: 'photorealistic, raw photo, 50mm lens, natural skin texture, shallow depth of field, soft window light, film grain',
+    negative: 'anime, illustration, painting, cgi, plastic skin, oversaturated',
+    note: 'SDXL 的写实档比 tag 模型强很多，镜头词（50mm / shallow DOF）很有效。',
+  },
+  {
+    id: 'sd_girl',
+    label: 'SDXL 少女 · 人像',
+    positive: 'a young woman, portrait, upper body, soft smile, looking at viewer, natural makeup, soft window light, detailed skin',
+    negative: 'old, muscular, multiple girls, extra limbs, deformed hands',
+    note: '整句写法示范：主体 → 景别 → 表情视线 → 光线 → 质感。',
+  },
+  {
+    id: 'sd_loli',
+    label: 'SDXL 萝莉',
+    positive: 'a petite young girl, child-like proportions, round face, large eyes, casual clothes, soft lighting, cute expression',
+    negative: 'mature female, tall, muscular, adult, heavy build',
+    note: 'SDXL 对年龄词比 tag 模型敏感，写清 child-like proportions 比堆 tag 有效。',
+  },
+  {
+    id: 'sd_milf',
+    label: 'SDXL 人妻 · 成熟',
+    positive: 'a mature woman, elegant, tall, gentle expression, refined makeup, mature face, soft lighting, detailed skin',
+    negative: 'child, petite, teenage, flat chest, anime',
+    note: '成熟度靠 mature woman + elegant + refined 三处一起给，别只写 milf。',
+  },
+  {
+    id: 'sd_gufeng',
+    label: 'SDXL 古风 · 汉服',
+    positive: 'a woman in hanfu, chinese ancient costume, wide sleeves, long hair with hair ornament, ancient chinese architecture, ink wash atmosphere, muted colors, soft diffused light',
+    negative: 'modern clothes, school uniform, jeans, sneakers, neon, city skyline',
+    note: '古风要服饰 + 建筑 + 色调三层同时给，SDXL 才会整体进那个世界。',
+  },
+  {
+    id: 'sd_cinematic',
+    label: 'SDXL 电影感 · 打光',
+    positive: 'cinematic still, dramatic rim lighting, volumetric light, shallow depth of field, anamorphic, teal and orange, detailed skin',
+    negative: 'flat lighting, harsh flash, cluttered background, low contrast',
+    note: 'teal and orange 是 SDXL 上很吃的一对色调词，适合氛围镜头。',
+  },
+];
+
+/**
+ * SDXL 常见画幅。SDXL 训练在 1024²，非方图由引擎裁切而非缩放，
+ * 所以这里给的也是桶值——写别的尺寸同样会被吸过去。
+ */
+export const SDXL_SIZES: NightmareSizePreset[] = [
+  { id: 's1x1', label: '1:1 · 1024×1024', portrait: '1024×1024', landscape: '1024×1024' },
+  { id: 's4x5', label: '4:5 · 896×1152', portrait: '896×1152', landscape: '1152×896' },
+  { id: 's3x4', label: '3:4 · 896×1152', portrait: '896×1152', landscape: '1152×896' },
+  { id: 's2x3', label: '2:3 · 832×1216', portrait: '832×1216', landscape: '1216×832' },
+  { id: 's9x16', label: '9:16 · 768×1344', portrait: '768×1344', landscape: '1344×768' },
+  { id: 's16x9', label: '16:9 · 1344×768', portrait: '1344×768', landscape: '768×1344' },
+];
+
+/** 按 id 取 SDXL 套词。 */
+export function sdxlPresetById(id: string): SdxlPromptPreset | null {
+  return SDXL_PROMPT_PRESETS.find(p => p.id === id) ?? null;
+}
+
+/** 按 id 取 SDXL 画幅。 */
+export function sdxlSizeById(id: string): NightmareSizePreset | null {
+  return SDXL_SIZES.find(s => s.id === id) ?? null;
+}
+
+/** 面板写回用的成对值。 */
+export function sdxlSizePair(id: string): { portraitSize: string; landscapeSize: string } | null {
+  const size = sdxlSizeById(id);
+  return size ? { portraitSize: size.portrait, landscapeSize: size.landscape } : null;
+}
+
+/** 按族返回该用的规范与思维链,供 autoTag 与面板共用一处判据。 */
+export function specForFamily(family: 'anima' | 'sdxl'): { spec: string; thinking: string } {
+  return family === 'sdxl'
+    ? { spec: DEFAULT_SDXL_SPEC, thinking: DEFAULT_SDXL_THINKING }
+    : { spec: DEFAULT_WEBUI_SPEC, thinking: DEFAULT_WEBUI_THINKING };
+}
+
 /** 按 id 取套词;找不到返回 null(面板据此判断要不要重置)。 */
 export function animaPresetById(id: string): AnimaPromptPreset | null {
   return ANIMA_PROMPT_PRESETS.find(p => p.id === id) ?? null;
