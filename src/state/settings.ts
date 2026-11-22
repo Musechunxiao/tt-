@@ -1435,6 +1435,12 @@ export interface AutoTagPrompts {
   /** NAI 思维链(4.5/V5);留空回落内置默认(DEFAULT_NAI_V5_THINKING)。
    *  槽位块是 Base + 每角色块,与 comfy 那份的单串形态不同,不可互换。 */
   naiV5Thinking: string;
+  /** A1111 / Nightmare(Anima)规范;留空回落内置默认(DEFAULT_WEBUI_SPEC)。
+   *  它讲的是 Anima 的 danbooru 口径,以及「Anima 不吃权重语法、NAI 吃」这条分界——
+   *  与 comfy / nai 两份都不可互换(混用会让 LLM 两套语法一起写)。 */
+  webuiSpec: string;
+  /** A1111 / Nightmare 思维链;留空回落内置默认(DEFAULT_WEBUI_THINKING)。 */
+  webuiThinking: string;
 }
 
 export interface ImageSettings {
@@ -1636,6 +1642,8 @@ function defaults(): ImageSettings {
         comfyThinking: '',
         naiThinking: '',
         naiV5Thinking: '',
+        webuiSpec: '',
+        webuiThinking: '',
       },
     },
     excludes: excludesDefaults(),
@@ -2285,6 +2293,8 @@ function normalize(raw: unknown): ImageSettings {
         comfyThinking: typeof rp.comfyThinking === 'string' ? rp.comfyThinking : legacyThinking,
         naiThinking: typeof rp.naiThinking === 'string' ? rp.naiThinking : legacyThinking,
         naiV5Thinking: typeof rp.naiV5Thinking === 'string' ? rp.naiV5Thinking : '',
+        webuiSpec: typeof rp.webuiSpec === 'string' ? rp.webuiSpec : '',
+        webuiThinking: typeof rp.webuiThinking === 'string' ? rp.webuiThinking : '',
       };
     })(),
   };

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import BbiSelect from '@/components/BbiSelect.vue';
 import BbiTextarea from '@/components/BbiTextarea.vue';
+import { DEFAULT_WEBUI_SPEC, DEFAULT_WEBUI_THINKING } from '@/backends/animaPrompt';
 import Collapsible from '@/components/Collapsible.vue';
 import ConfirmDialog from '@/components/ConfirmDialog.vue';
 import Icon from '@/components/Icon.vue';
@@ -215,6 +216,20 @@ const TAG_PROMPT_METAS: TagPromptMeta[] = [
     label: 'ComfyUI 思维链',
     hint: '默认后端为 ComfyUI 时使用的输出前思考清单，作为 system 压在任务消息之后（解析时会自动剥掉思考块）。与「ComfyUI 规范」配套，同样支持 {{#nl}}…{{/nl}} / {{^nl}}…{{/nl}} 条件段。留空用内置默认。',
     builtin: DEFAULT_COMFY_THINKING,
+    macros: NL_SECTION_MACROS,
+  },
+  {
+    key: 'webuiSpec',
+    label: 'A1111 / Anima 规范',
+    hint: '默认后端为 A1111(Nightmare)时拼进自动 tag 请求。它讲两件事：怎么从剧情里取画面（只取可视事实，镜头光线由模型补全但不许编造现场），以及 Anima 与 NAI 的语法分界——Anima 不吃 (tag:1.2) / :: / []，NAI 吃。换渠道时不要把这两份规范混着用。支持 {{#nl}}…{{/nl}} / {{^nl}}…{{/nl}} 条件段。留空用内置默认。',
+    builtin: DEFAULT_WEBUI_SPEC,
+    macros: NL_SECTION_MACROS,
+  },
+  {
+    key: 'webuiThinking',
+    label: 'A1111 / Anima 思维链',
+    hint: '默认后端为 A1111 时使用的输出前思考清单，与「A1111 / Anima 规范」配套：核对景别唯一、有无 NAI 权重语法、有无质量词、多人绑定与 negative 克制。留空用内置默认。',
+    builtin: DEFAULT_WEBUI_THINKING,
     macros: NL_SECTION_MACROS,
   },
 ];

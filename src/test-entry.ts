@@ -18,3 +18,13 @@ export {
   normalizeA1111,
   testA1111Connection,
 } from '@/backends/a1111';
+
+export {
+  ANIMA_PROMPT_PRESETS,
+  DEFAULT_WEBUI_SPEC,
+  DEFAULT_WEBUI_THINKING,
+  NIGHTMARE_SIZES,
+  animaPresetById,
+  nightmareSizeById,
+  nightmareSizePair,
+} from '@/backends/animaPrompt';

@@ -3,6 +3,7 @@ import { COMIC_VISUAL_RULES, NAI_INTERACTION_RULE } from '@/comic/rules';
 import { templateSupportsNegative } from '@/backends/comfyTemplates';
 import { getWorkflowPlaceholders } from '@/backends/comfyui';
 import { naiSupportsCharacterPrompts } from '@/backends/nai';
+import { DEFAULT_WEBUI_SPEC, DEFAULT_WEBUI_THINKING } from '@/backends/animaPrompt';
 import type { Orientation } from '@/backends/size';
 import {
   cleanHistoryText,
@@ -99,7 +100,7 @@ export function expandNlSections(text: string, nlOn: boolean): string {
  * - comfyui → comfySpec(留空回落内置默认);{{nl}} 宏按自然语言开关展开/置空,
  *   自定义内容不含宏时开启开关会把自然语言规范追加在末尾(防止开关静默失效)。
  * - nai → 4.5/V5 取 naiV5Spec、其余模型取 naiSpec(留空各自回落内置默认)。
- * - webui → 暂不附加。
+ * - webui → webuiSpec(留空回落内置默认,DEFAULT_WEBUI_SPEC):Anima 口径 + 与 NAI 的语法分界。
  * 两个后端都先展开自然语言条件段(expandNlSections)。
  */
 /**
@@ -147,6 +148,12 @@ function backendPromptSpec(options: AutoTagSettings, nlOn: boolean, naiCharPromp
     const resolved = expandNlSections(template, nlOn);
     return naiCharPromptsOn ? `${resolved}\n${NAI_INTERACTION_RULE}` : resolved;
   }
+  if (environment.backend === 'webui') {
+    // A1111 / Nightmare(Anima):把「Anima 不吃权重语法、NAI 吃」这条分界和输出契约喂进去。
+    // 原先这里 return ''，等于让 LLM 在没有任何口径下写词，换模型就整串失效。
+    const template = expandNlSections((options.prompts?.webuiSpec ?? '').trim() || DEFAULT_WEBUI_SPEC, nlOn);
+    return template.replace(/\n{3,}/g, '\n\n').trim();
+  }
   return '';
 }
 
@@ -156,7 +163,7 @@ function backendPromptSpec(options: AutoTagSettings, nlOn: boolean, naiCharPromp
  * 拆成三份是因为思维链的槽位块要求填的每个字段,都得在同后端规范里有判据和词表:
  * V5 的规范讲的是 Base + Character Prompts,没有景别词表、没有横竖判据,也明令禁止
  * 邻接绑定——共用一份 ComfyUI 口径的思维链会让它被要求填规范从未教过的东西。
- * webui 暂无专属规范,回落 comfy 那份(该后端尚未接入)。
+ * webui(Anima)有自己一份:它教的是 danbooru 口径与不给权重,自查项与 comfy 那份不同。
  */
 /** Marker tasks already have their scenes selected; open-ended selection remains for ordinary/supplemental analysis. */
 export type AutoTagPlanning = 'select-scenes' | 'fixed-markers';
@@ -180,6 +187,10 @@ function backendThinkingPrompt(options: AutoTagSettings, nlOn: boolean, naiCharP
       ? (options.prompts?.naiV5Thinking ?? '').trim() || DEFAULT_NAI_V5_THINKING
       : (options.prompts?.naiThinking ?? '').trim() || DEFAULT_NAI_THINKING;
     return expandNlSections(template, nlOn);
+  }
+  if (environment.backend === 'webui') {
+    // 与 webuiSpec 配对:自查项必须是那份规范教过的(景别唯一、权重语法、质量词、绑定)。
+    return expandNlSections((options.prompts?.webuiThinking ?? '').trim() || DEFAULT_WEBUI_THINKING, nlOn);
   }
   return expandNlSections((options.prompts?.comfyThinking ?? '').trim() || DEFAULT_COMFY_THINKING, nlOn);
 }

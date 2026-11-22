@@ -7,6 +7,12 @@ import {
   mergeA1111Samplers,
   testA1111Connection,
 } from '@/backends/a1111';
+import {
+  ANIMA_PROMPT_PRESETS,
+  NIGHTMARE_SIZES,
+  animaPresetById,
+  nightmareSizePair,
+} from '@/backends/animaPrompt';
 import Collapsible from '@/components/Collapsible.vue';
 import Icon from '@/components/Icon.vue';
 import { settings } from '@/state/settings';
@@ -67,6 +73,33 @@ async function loadModels() {
   } finally {
     loadingModels.value = false;
   }
+}
+
+/** 套词与尺寸的当前选择(只驱动界面,不落盘:点了才写进设置)。 */
+const promptPreset = ref('');
+const sizePreset = ref('');
+const presetNote = ref('');
+
+/** 拉取一套基础正负面词。会覆盖同名两栏,其余设置不动。 */
+function applyPreset(id: string) {
+  const preset = animaPresetById(id);
+  promptPreset.value = id;
+  if (!preset) {
+    presetNote.value = '';
+    return;
+  }
+  settings.a1111.qualityTags = preset.positive;
+  settings.a1111.negativePrompt = preset.negative;
+  presetNote.value = preset.note;
+}
+
+/** 拉取一组常见画幅,同时写竖屏与横屏。 */
+function applySize(id: string) {
+  const pair = nightmareSizePair(id);
+  sizePreset.value = id;
+  if (!pair) return;
+  settings.a1111.portraitSize = pair.portraitSize;
+  settings.a1111.landscapeSize = pair.landscapeSize;
 }
 
 /** 传输模式切换时把「上次的测试结果」作废,免得旧结论误导。 */
@@ -233,14 +266,37 @@ function clearTest() {
             </div>
             <input class="bbi-input" type="text" v-model="settings.a1111.landscapeSize" placeholder="1216×832" spellcheck="false" />
           </div>
+          <div class="bbi-field">
+            <div class="bbi-field-head">
+              <span class="bbi-field-label">常见画幅(一次填左右两栏)</span>
+            </div>
+            <div class="field-row">
+              <select class="bbi-input bbi-select" v-model="sizePreset" @change="applySize(sizePreset)">
+                <option value="">选一套…</option>
+                <option v-for="s in NIGHTMARE_SIZES" :key="s.id" :value="s.id">{{ s.label }}</option>
+              </select>
+            </div>
+            <p class="bbi-field-hint">
+              Nightmare 会把任意值吸到模型最近的桶,这里直接给桶值,免得以为写了 900×1300 就真出 900×1300。
+            </p>
+          </div>
         </div>
 
         <div class="bbi-field">
           <div class="bbi-field-head">
-            <span class="bbi-field-label">正向前缀(质量词)</span>
+            <span class="bbi-field-label">正向前缀(画风 / 基础词)</span>
           </div>
-          <input class="bbi-input" type="text" v-model="settings.a1111.qualityTags" placeholder="masterpiece, best quality" spellcheck="false" />
-          <p class="bbi-field-hint">拼在每一张图的正向提示词最前面。</p>
+          <div class="field-row">
+            <select class="bbi-input bbi-select" v-model="promptPreset" @change="applyPreset(promptPreset)">
+              <option value="">选一套基础词…</option>
+              <option v-for="p in ANIMA_PROMPT_PRESETS" :key="p.id" :value="p.id">{{ p.label }}</option>
+            </select>
+          </div>
+          <input class="bbi-input" type="text" v-model="settings.a1111.qualityTags" placeholder="anime coloring, cel shading" spellcheck="false" />
+          <p class="bbi-field-hint">
+            拼在每一张图最前面。A1111 是纯串渠道，不要写 (tag:1.2) 这类权重——那是 NAI 的语法。
+          </p>
+          <p v-if="presetNote" class="bbi-field-hint">{{ presetNote }}</p>
         </div>
 
         <div class="bbi-field">
@@ -248,7 +304,7 @@ function clearTest() {
             <span class="bbi-field-label">默认负面提示词</span>
           </div>
           <input class="bbi-input" type="text" v-model="settings.a1111.negativePrompt" placeholder="lowres, bad anatomy" spellcheck="false" />
-          <p class="bbi-field-hint">会与每个画面的动态负面词合并。</p>
+          <p class="bbi-field-hint">与「选一套基础词」成对拉取,只覆盖本栏;会与每个画面的动态负面词合并。</p>
         </div>
       </Collapsible>
     </div>
