@@ -3,16 +3,17 @@
   "loading_order": 100,
   "requires": [],
   "optional": [],
-  "js": "dist/index.js?ver=0.4.29+a1111.1",
+  "js": "dist/index.js?ver=0.4.29+a1111.2",
   "author": "柏柏",
-  "version": "0.4.29+a1111.1",
+  "version": "0.4.29+a1111.2",
   "homePage": "https://github.com/stilljy-commits/ST-BaiBai-Image",
   "auto_update": false,
   "minimum_client_version": "1.12.13",
   "release_notes": [
-    "新增 A1111 出图渠道(A1111 / Forge / reForge / Nightmare 的 /sdapi/v1)：可在「渠道」页配地址、令牌、模型、采样器、步数、CFG、横竖尺寸与正负面词。",
-    "两种传输：酒馆服务端转发 /api/sd(手机同机推荐，绕开浏览器明文与跨域限制) / 页面直连 /sdapi/v1；连不上会自动再试另一种。",
-    "通道页恢复可见，设置页「出图后端」可选 A1111；面板提供「测试连接」「刷新模型」与实际出图参数。",
+    "修 already rendering(HTTP 500)：撞上 Nightmare 渲染锁不再直接失败，改为退避等待重排(最长 4 分钟)，本客户端多次出图也会串行，不再自己撞自己。",
+    "采样器不再只有一项：面板改为真下拉，按 Nightmare 的「采样器 × 调度器」矩阵给全(8×3)，服务端清单会并入而不覆盖。",
+    "选了 LCM 时调度器自动按 Automatic 下发(它不吃 sigma 调度)。",
+    "其余 A1111 参数与 NAI / ComfyUI 渠道行为不变。",
     "出图返回按 PNG 严格校验(逐块 CRC + IEND)，截断或损坏的图片不会当成成功图入库。",
     "其余 NAI / ComfyUI 渠道行为不变。"
   ]

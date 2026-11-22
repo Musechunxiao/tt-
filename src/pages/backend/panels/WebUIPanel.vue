@@ -4,6 +4,7 @@ import {
   A1111_SCHEDULER_HINTS,
   fetchA1111Models,
   fetchA1111Samplers,
+  mergeA1111Samplers,
   testA1111Connection,
 } from '@/backends/a1111';
 import Collapsible from '@/components/Collapsible.vue';
@@ -21,6 +22,8 @@ const testOk = ref(false);
 const loadingModels = ref(false);
 const models = ref<string[]>([]);
 const samplers = ref<string[]>([]);
+/** 下拉选项:本机建议表打底,服务端清单并进来(空也能选全,拉失败不会只剩一项)。 */
+const samplerOptions = computed(() => mergeA1111Samplers(samplers.value));
 /** 实际生效的传输模式(可能与设置里选的不同:设置选了代理但没有宿主时会回落直连)。 */
 const activeMode = ref('');
 
@@ -37,9 +40,7 @@ async function runTest() {
     const result = await testA1111Connection(conn.value);
     activeMode.value = result.mode;
     models.value = result.models;
-    if (!result.models.length) {
-      samplers.value = await fetchA1111Samplers(conn.value);
-    }
+    samplers.value = await fetchA1111Samplers(conn.value);
     const where = result.mode === 'server' ? '经酒馆服务端转发' : '页面直连';
     setResult(
       true,
@@ -176,35 +177,29 @@ function clearTest() {
             <div class="bbi-field-head">
               <span class="bbi-field-label">采样器</span>
             </div>
-            <input
-              class="bbi-input"
-              type="text"
-              list="bbi-a1111-samplers"
-              v-model="settings.a1111.sampler"
-              placeholder="DPM++ 2M SDE"
-              spellcheck="false"
-            />
-            <datalist id="bbi-a1111-samplers">
-              <option v-for="s in (samplers.length ? samplers : A1111_SAMPLER_HINTS)" :key="s" :value="s" />
-            </datalist>
-            <p class="bbi-field-hint">留空用模型默认;服务端没有这支采样器时会自动保留原设置,不会报错。</p>
+            <select class="bbi-input bbi-select" v-model="settings.a1111.sampler">
+              <option value="">用模型默认采样器</option>
+              <option v-for="s in samplerOptions" :key="s" :value="s">{{ s }}</option>
+              <option
+                v-if="settings.a1111.sampler && !samplerOptions.includes(settings.a1111.sampler)"
+                :value="settings.a1111.sampler"
+              >{{ settings.a1111.sampler }}(自定义)</option>
+            </select>
+            <p class="bbi-field-hint">
+              服务端没有这支采样器时会自动保留原设置,不会报错;LCM 不吃调度器,选它时调度器会按 Automatic 发。
+            </p>
           </div>
 
           <div class="bbi-field">
             <div class="bbi-field-head">
               <span class="bbi-field-label">调度器</span>
             </div>
-            <input
-              class="bbi-input"
-              type="text"
-              list="bbi-a1111-schedulers"
-              v-model="settings.a1111.scheduler"
-              placeholder="Karras"
-              spellcheck="false"
-            />
-            <datalist id="bbi-a1111-schedulers">
-              <option v-for="s in A1111_SCHEDULER_HINTS" :key="s" :value="s" />
-            </datalist>
+            <select class="bbi-input bbi-select" v-model="settings.a1111.scheduler">
+              <option v-for="s in A1111_SCHEDULER_HINTS" :key="s" :value="s">{{ s }}</option>
+            </select>
+            <p class="bbi-field-hint">
+              采样器与调度器是两格相乘的关系(8 × 3),Nightmare 没有 schedulers 接口,清单一向由这里补齐。
+            </p>
           </div>
 
           <div class="bbi-field">

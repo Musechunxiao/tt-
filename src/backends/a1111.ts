@@ -94,7 +94,8 @@ export function normalizeA1111(raw: unknown, d: A1111Settings): A1111Settings {
     mode: normalizeA1111Mode(r.mode),
     model: text(r.model, d.model).trim(),
     sampler: text(r.sampler, d.sampler).trim(),
-    scheduler: text(r.scheduler, d.scheduler).trim(),
+    // 老值 'Automatic' 与 A1111 的语义 'Normal' 是同一档,统一成后者,免得下拉里悬空
+    scheduler: normalizeScheduler(text(r.scheduler, d.scheduler)),
     steps: Math.round(number(r.steps, d.steps, 1, 150)),
     // 显式 0 必须留住(真值判断会把 0 吃掉);只有缺值/负数/非法值才回落默认
     cfg: cfgValue(r.cfg, d.cfg),
@@ -103,6 +104,12 @@ export function normalizeA1111(raw: unknown, d: A1111Settings): A1111Settings {
     portraitSize: text(r.portraitSize, d.portraitSize) || d.portraitSize,
     landscapeSize: text(r.landscapeSize, d.landscapeSize) || d.landscapeSize,
   };
+}
+
+function normalizeScheduler(value: string): string {
+  const v = value.trim();
+  if (!v || /^automatic$/i.test(v) || /^normal$/i.test(v)) return 'Normal';
+  return v;
 }
 
 const SERVER_BASE = '/api/sd';
@@ -118,7 +125,25 @@ export const A1111_SAMPLER_HINTS = [
   'LCM',
 ];
 
-export const A1111_SCHEDULER_HINTS = ['Karras', 'Exponential', 'Automatic'];
+/**
+ * 调度器。Nightmare 没有 `/sdapi/v1/schedulers`(会 404),而它的采样器集合正是
+ * 「采样器 × 调度器」这张矩阵(空 = Normal),所以这一格必须由前端给全,不能靠清单接口。
+ */
+export const A1111_SCHEDULER_HINTS = ['Normal', 'Karras', 'Exponential'];
+
+/** 服务端清单与本机建议清单求并:建议表在前(它是标准 A1111 名),服务端多出来的追加在后。 */
+export function mergeA1111Samplers(server: string[]): string[] {
+  const extra = server.filter(s => s && !A1111_SAMPLER_HINTS.includes(s));
+  return [...A1111_SAMPLER_HINTS, ...extra];
+}
+
+/**
+ * Nightmare 的采样器矩阵:Nightmare 界面里采样器是 8 支、调度器 3 档的组合,
+ * 而 `/sdapi/v1/samplers` 只回 8 支基底,调度器不会回来。面板据此把两格都摆满。
+ */
+export const A1111_SAMPLER_COMBOS = A1111_SAMPLER_HINTS.flatMap(base =>
+  base === 'LCM' ? [base] : A1111_SCHEDULER_HINTS.map(sched => `${base} ${sched}`),
+);
 
 export function a1111Base(conn: A1111Settings): string {
   return conn.url.trim().replace(/\/+$/, '');
@@ -161,17 +186,27 @@ async function readError(response: Response, label: string): Promise<Error> {
   }
   detail = detail.replace(/\s+/g, ' ').slice(0, 300);
   const tokenWords = /a token is needed|unauthorized|invalid token|\b401\b/i.test(detail);
+  // Nightmare 的渲染锁:同一时刻只跑一个 run,第二个请求回 `already rendering (api)`。
+  // 这不是错误配置,而是「上一张还在算」——单独标记,交给上层等它。
+  const busy = /already rendering|the app is rendering/i.test(detail);
   const hint =
-    response.status === 401 || (response.status >= 500 && tokenWords)
-      ? '令牌校验失败:检查 Nightmare 设置→高级→API 里的 token'
-      : response.status === 404
-        ? '接口不存在:确认地址与端口(Nightmare 为 8820)'
-        : response.status === 409
-          ? '服务端忙或模型不可用'
-          : response.status === 501
-            ? '当前宿主未实现该接口'
-            : '';
-  return new Error(`${label}失败(HTTP ${response.status})${hint ? ` · ${hint}` : ''}${detail ? ` · ${detail}` : ''}`);
+    busy
+      ? '服务端正在算上一张(渲染锁被占),已进入等待重试'
+      : response.status === 401 || (response.status >= 500 && tokenWords)
+        ? '令牌校验失败:检查 Nightmare 设置→高级→API 里的 token'
+        : response.status === 404
+          ? '接口不存在:确认地址与端口(Nightmare 为 8820)'
+          : response.status === 409
+            ? '服务端忙或模型不可用'
+            : response.status === 501
+              ? '当前宿主未实现该接口'
+              : '';
+  const error = new Error(
+    `${label}失败(HTTP ${response.status})${hint ? ` · ${hint}` : ''}${detail ? ` · ${detail}` : ''}`,
+  );
+  (error as A1111Error).busy = busy;
+  (error as A1111Error).status = response.status;
+  return error;
 }
 
 interface Attempt {
@@ -282,11 +317,10 @@ export async function fetchA1111Samplers(conn: A1111Settings, signal?: AbortSign
             headers: { Accept: 'application/json', ...authHeader(conn) },
             signal,
           });
-    if (!response.ok) return A1111_SAMPLER_HINTS;
-    const names = extractNames(await response.json());
-    return names.length ? names : A1111_SAMPLER_HINTS;
+    if (!response.ok) return [...A1111_SAMPLER_HINTS];
+    return mergeA1111Samplers(extractNames(await response.json()));
   } catch {
-    return A1111_SAMPLER_HINTS;
+    return [...A1111_SAMPLER_HINTS];
   }
 }
 
@@ -384,8 +418,12 @@ export function buildA1111Payload(conn: A1111Settings, input: A1111GenInput): Re
     do_not_save_samples: true,
     do_not_save_grid: true,
   };
-  if (conn.sampler.trim()) payload.sampler_name = conn.sampler.trim();
-  if (conn.scheduler.trim()) payload.scheduler = conn.scheduler.trim();
+  const sampler = conn.sampler.trim();
+  const scheduler = conn.scheduler.trim();
+  if (sampler) payload.sampler_name = sampler;
+  // ⚠ LCM 不吃任何 sigma 调度(Nightmare 里 schedulesSupported('lcm') 为 false);
+  // 硬塞 Karras 会让整支采样器失配、悄悄退回模型默认,所以直接发 Automatic。
+  if (scheduler) payload.scheduler = /^lcm$/i.test(sampler) ? 'Automatic' : scheduler;
   if (conn.model.trim()) {
     payload.override_settings = { sd_model_checkpoint: conn.model.trim() };
     payload.override_settings_restore_afterwards = true;
@@ -492,13 +530,130 @@ function parseSeed(info: unknown): number | null {
   return typeof seed === 'number' && Number.isFinite(seed) ? seed : null;
 }
 
+/** readError 带出来的附加信息:是否撞上渲染锁、原始状态码。 */
+interface A1111Error extends Error {
+  busy?: boolean;
+  status?: number;
+}
+
+function isBusy(error: unknown): boolean {
+  return Boolean((error as A1111Error | undefined)?.busy);
+}
+
 /**
- * 出一张图。失败时抛错,不返回占位图;abort 时原样抛 AbortError。
- *
- * 注意:`/api/sd/generate` 的取消只会中断等待,服务端那台机器可能还在算
- * (A1111 要 `/interrupt`、Nightmare 要 `/cancel`,两边不通用),所以这里不承诺「已停止」。
+ * 撞上渲染锁时的等待策略(服务端一次出图可能几分钟,等待要给够)。
+ * 做成可变对象是为了测试能把它压到毫秒级。
  */
+export const a1111BusyPolicy = { waitMs: 240_000, pollMs: 2_000 };
+
+export interface A1111WaitInfo {
+  /** 已经等了多久(毫秒)。 */
+  waitedMs: number;
+  /** 锁的持有者:api / canvas / 未知。 */
+  holder: string;
+}
+
+/** 等满也一直被占时抛这个,文案说清是谁在占、等了多久。 */
+export class A1111BusyError extends Error {
+  readonly waitedMs: number;
+  readonly holder: string;
+  constructor(holder: string, waitedMs: number) {
+    const who = holder === 'canvas' ? 'Nightmare 前台正在出一张' : '上一个请求还在算';
+    super(`服务端一直占着渲染锁(${who}),等了 ${Math.round(waitedMs / 1000)} 秒仍未排上。等它出完再试,或去 Nightmare 里停掉当前任务`);
+    this.name = 'A1111BusyError';
+    this.holder = holder;
+    this.waitedMs = waitedMs;
+  }
+}
+
+function abortError(signal?: AbortSignal): Error {
+  const reason = signal?.reason;
+  if (reason instanceof Error && reason.name === 'AbortError') return reason;
+  const error = new Error('已取消');
+  error.name = 'AbortError';
+  return error;
+}
+
+function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(abortError(signal));
+      return;
+    }
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    function onAbort() {
+      clearTimeout(timer);
+      reject(abortError(signal));
+    }
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+/** 锁的持有者,从错误正文里取(`already rendering (api)`)。 */
+function holderOf(error: unknown): string {
+  const text = (error as Error | undefined)?.message ?? '';
+  const match = text.match(/already rendering \(([^)]+)\)/i);
+  if (match) return match[1];
+  return /the app is rendering/i.test(text) ? 'canvas' : '未知';
+}
+
+/**
+ * 本客户端的出图互斥。
+ *
+ * 为什么必须有:柏宝绘一次「出图」可能连出多张,用户也会连点,而 Nightmare 是硬锁——
+ * 第二个请求直接 500`already rendering`,这不是失败而是撞车。串起来后自己的请求永不互撞。
+ */
+let renderTail: Promise<unknown> = Promise.resolve();
+
+function serializeRender<T>(task: () => Promise<T>): Promise<T> {
+  const run = renderTail.then(task, task);
+  renderTail = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  return run;
+}
+
+
 export async function generateA1111Image(
+  conn: A1111Settings,
+  input: A1111GenInput,
+  signal?: AbortSignal,
+  onWait?: (info: A1111WaitInfo) => void,
+): Promise<A1111GenOutput> {
+  return serializeRender(() => generateExclusively(conn, input, signal, onWait));
+}
+
+/**
+ * 真正发请求:撞上渲染锁就退避重试,直到排上或等满。
+ *
+ * ⚠ 为什么重试是安全的:被 `already rendering` 拒掉的请求服务端一张图都没算(锁在进 run 之前就失败),
+ * 重发不会重复出图。算到一半断开的则相反——服务端会算完并释放锁,于是下一轮自然排上。
+ */
+async function generateExclusively(
+  conn: A1111Settings,
+  input: A1111GenInput,
+  signal?: AbortSignal,
+  onWait?: (info: A1111WaitInfo) => void,
+): Promise<A1111GenOutput> {
+  const startedAt = Date.now();
+  for (;;) {
+    try {
+      return await sendA1111Once(conn, input, signal);
+    } catch (error) {
+      if (!isBusy(error)) throw error;
+      const waitedMs = Date.now() - startedAt;
+      if (waitedMs >= a1111BusyPolicy.waitMs) throw new A1111BusyError(holderOf(error), waitedMs);
+      onWait?.({ waitedMs, holder: holderOf(error) });
+      await sleep(a1111BusyPolicy.pollMs, signal);
+    }
+  }
+}
+
+async function sendA1111Once(
   conn: A1111Settings,
   input: A1111GenInput,
   signal?: AbortSignal,
