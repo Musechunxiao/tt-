@@ -1,0 +1,311 @@
+<script setup lang="ts">
+import {
+  A1111_SAMPLER_HINTS,
+  A1111_SCHEDULER_HINTS,
+  fetchA1111Models,
+  fetchA1111Samplers,
+  testA1111Connection,
+} from '@/backends/a1111';
+import Collapsible from '@/components/Collapsible.vue';
+import Icon from '@/components/Icon.vue';
+import { settings } from '@/state/settings';
+import { computed, ref } from 'vue';
+
+/** 本渠道是否为当前出图渠道(drawer/设置页/页签徽标共用同一个开关)。 */
+const inUse = computed(() => settings.defaultBackend === 'webui');
+const conn = computed(() => settings.a1111);
+
+const testing = ref(false);
+const testMessage = ref('');
+const testOk = ref(false);
+const loadingModels = ref(false);
+const models = ref<string[]>([]);
+const samplers = ref<string[]>([]);
+/** 实际生效的传输模式(可能与设置里选的不同:设置选了代理但没有宿主时会回落直连)。 */
+const activeMode = ref('');
+
+function setResult(ok: boolean, message: string) {
+  testOk.value = ok;
+  testMessage.value = message;
+}
+
+async function runTest() {
+  if (testing.value) return;
+  testing.value = true;
+  setResult(false, '连接中…');
+  try {
+    const result = await testA1111Connection(conn.value);
+    activeMode.value = result.mode;
+    models.value = result.models;
+    if (!result.models.length) {
+      samplers.value = await fetchA1111Samplers(conn.value);
+    }
+    const where = result.mode === 'server' ? '经酒馆服务端转发' : '页面直连';
+    setResult(
+      true,
+      `已连通(${where})${result.models.length ? `,读到 ${result.models.length} 个模型` : ''}${result.currentModel ? `,当前:${result.currentModel}` : ''}`,
+    );
+  } catch (e) {
+    setResult(false, (e as Error)?.message ?? '连接失败');
+  } finally {
+    testing.value = false;
+  }
+}
+
+async function loadModels() {
+  if (loadingModels.value) return;
+  loadingModels.value = true;
+  setResult(false, '正在读取模型…');
+  try {
+    const list = await fetchA1111Models(conn.value);
+    models.value = list;
+    samplers.value = await fetchA1111Samplers(conn.value);
+    setResult(true, `读到 ${list.length} 个模型`);
+  } catch (e) {
+    setResult(false, (e as Error)?.message ?? '读取失败');
+  } finally {
+    loadingModels.value = false;
+  }
+}
+
+/** 传输模式切换时把「上次的测试结果」作废,免得旧结论误导。 */
+function clearTest() {
+  activeMode.value = '';
+  testMessage.value = '';
+  testOk.value = false;
+}
+</script>
+
+<template>
+  <div class="panel">
+    <p class="bbi-page-intro">
+      A1111 / Forge / reForge / Nightmare 的 <code>/sdapi/v1</code> 接口。手机同机推荐用「酒馆服务端转发」,由宿主代发请求,
+      不受浏览器明文限制与跨域影响。
+    </p>
+
+    <div class="bbi-sections">
+      <Collapsible title="配置" :open="true">
+        <div class="bbi-field">
+          <div class="bbi-field-head">
+            <span class="bbi-field-label">服务地址</span>
+          </div>
+          <input
+            class="bbi-input"
+            type="text"
+            v-model="settings.a1111.url"
+            placeholder="http://127.0.0.1:8820"
+            spellcheck="false"
+            @input="clearTest"
+          />
+          <p class="bbi-field-hint">Nightmare 固定 8820;A1111/Forge 常见 7860。跨设备时填手机的局域网 IP。</p>
+        </div>
+
+        <div class="bbi-field">
+          <div class="bbi-field-head">
+            <span class="bbi-field-label">认证(用户名:令牌)</span>
+          </div>
+          <input
+            class="bbi-input"
+            type="password"
+            v-model="settings.a1111.auth"
+            placeholder="tavern:在 Nightmare 设置→高级→API 里复制"
+            spellcheck="false"
+            autocomplete="off"
+            @input="clearTest"
+          />
+          <p class="bbi-field-hint">
+            冒号前的用户名任意,冒号后必须是服务端令牌;不鉴权的 A1111 可以留空。
+          </p>
+        </div>
+
+        <div class="bbi-field">
+          <div class="bbi-field-head">
+            <span class="bbi-field-label">传输方式</span>
+          </div>
+          <select class="bbi-input bbi-select" v-model="settings.a1111.mode" @change="clearTest">
+            <option value="server">酒馆服务端转发 /api/sd(手机推荐)</option>
+            <option value="direct">页面直连 /sdapi/v1</option>
+          </select>
+          <p class="bbi-field-hint">
+            选「直连」需要服务端允许浏览器页面访问(跨域),且宿主放行明文 http;连不上时会自动再试另一种方式。
+          </p>
+        </div>
+
+        <div class="conn-actions">
+          <span v-if="inUse" class="conn-inuse"><Icon name="check" :size="13" /> 当前出图渠道</span>
+          <button v-else class="bbi-btn conn-use" type="button" @click="settings.defaultBackend = 'webui'">
+            使用此渠道出图
+          </button>
+          <span
+            v-if="testMessage"
+            class="test-result"
+            :class="testOk ? 'is-ok' : 'is-bad'"
+          >{{ testOk ? '✔' : '✘' }} {{ testMessage }}</span>
+          <button class="bbi-btn bbi-btn-primary" type="button" :disabled="testing" @click="runTest">
+            {{ testing ? '连接中…' : '测试连接' }}
+          </button>
+        </div>
+      </Collapsible>
+
+      <Collapsible title="出图参数" :open="false">
+        <div class="be-grid">
+          <div class="bbi-field">
+            <div class="bbi-field-head">
+              <span class="bbi-field-label">模型(Checkpoint)</span>
+            </div>
+            <div class="field-row">
+              <select class="bbi-input bbi-select" v-model="settings.a1111.model">
+                <option value="">用服务端当前模型</option>
+                <option v-for="m in models" :key="m" :value="m">{{ m }}</option>
+                <!-- 拉不到清单时保留用户已填的值,避免下拉把它吞掉 -->
+                <option
+                  v-if="settings.a1111.model && !models.includes(settings.a1111.model)"
+                  :value="settings.a1111.model"
+                >{{ settings.a1111.model }}</option>
+              </select>
+              <button class="bbi-btn" type="button" :disabled="loadingModels" @click="loadModels">
+                {{ loadingModels ? '读取中…' : '刷新' }}
+              </button>
+            </div>
+            <p class="bbi-field-hint">
+              选具体模型时每次请求都会带上 checkpoint 覆盖;留空则用服务端当前模型(Nightmare 建议先在 App 里选好)。
+            </p>
+          </div>
+
+          <div class="bbi-field">
+            <div class="bbi-field-head">
+              <span class="bbi-field-label">采样器</span>
+            </div>
+            <input
+              class="bbi-input"
+              type="text"
+              list="bbi-a1111-samplers"
+              v-model="settings.a1111.sampler"
+              placeholder="DPM++ 2M SDE"
+              spellcheck="false"
+            />
+            <datalist id="bbi-a1111-samplers">
+              <option v-for="s in (samplers.length ? samplers : A1111_SAMPLER_HINTS)" :key="s" :value="s" />
+            </datalist>
+            <p class="bbi-field-hint">留空用模型默认;服务端没有这支采样器时会自动保留原设置,不会报错。</p>
+          </div>
+
+          <div class="bbi-field">
+            <div class="bbi-field-head">
+              <span class="bbi-field-label">调度器</span>
+            </div>
+            <input
+              class="bbi-input"
+              type="text"
+              list="bbi-a1111-schedulers"
+              v-model="settings.a1111.scheduler"
+              placeholder="Karras"
+              spellcheck="false"
+            />
+            <datalist id="bbi-a1111-schedulers">
+              <option v-for="s in A1111_SCHEDULER_HINTS" :key="s" :value="s" />
+            </datalist>
+          </div>
+
+          <div class="bbi-field">
+            <div class="bbi-field-head">
+              <span class="bbi-field-label">步数</span>
+            </div>
+            <input class="bbi-input" type="number" min="1" max="150" step="1" v-model.number="settings.a1111.steps" />
+          </div>
+
+          <div class="bbi-field">
+            <div class="bbi-field-head">
+              <span class="bbi-field-label">CFG Scale</span>
+            </div>
+            <input class="bbi-input" type="number" min="0" max="30" step="0.1" v-model.number="settings.a1111.cfg" />
+            <p class="bbi-field-hint">Turbo / LCM 一类模型常配 1–2;允许 0。</p>
+          </div>
+        </div>
+      </Collapsible>
+
+      <Collapsible title="尺寸与提示词" :open="false">
+        <div class="be-grid">
+          <div class="bbi-field">
+            <div class="bbi-field-head">
+              <span class="bbi-field-label">竖屏尺寸</span>
+            </div>
+            <input class="bbi-input" type="text" v-model="settings.a1111.portraitSize" placeholder="832×1216" spellcheck="false" />
+          </div>
+          <div class="bbi-field">
+            <div class="bbi-field-head">
+              <span class="bbi-field-label">横屏尺寸</span>
+            </div>
+            <input class="bbi-input" type="text" v-model="settings.a1111.landscapeSize" placeholder="1216×832" spellcheck="false" />
+          </div>
+        </div>
+
+        <div class="bbi-field">
+          <div class="bbi-field-head">
+            <span class="bbi-field-label">正向前缀(质量词)</span>
+          </div>
+          <input class="bbi-input" type="text" v-model="settings.a1111.qualityTags" placeholder="masterpiece, best quality" spellcheck="false" />
+          <p class="bbi-field-hint">拼在每一张图的正向提示词最前面。</p>
+        </div>
+
+        <div class="bbi-field">
+          <div class="bbi-field-head">
+            <span class="bbi-field-label">默认负面提示词</span>
+          </div>
+          <input class="bbi-input" type="text" v-model="settings.a1111.negativePrompt" placeholder="lowres, bad anatomy" spellcheck="false" />
+          <p class="bbi-field-hint">会与每个画面的动态负面词合并。</p>
+        </div>
+      </Collapsible>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.be-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 0 12px;
+}
+@media (max-width: 640px) {
+  .be-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.conn-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.conn-inuse {
+  margin-right: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--bbi-accent);
+}
+.conn-use {
+  margin-right: auto;
+}
+.test-result {
+  font-size: 12px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.test-result.is-ok {
+  color: var(--bbi-accent);
+}
+.test-result.is-bad {
+  color: var(--bbi-danger);
+}
+.field-row {
+  display: flex;
+  gap: 8px;
+}
+.field-row .bbi-select {
+  flex: 1;
+  min-width: 0;
+}
+</style>

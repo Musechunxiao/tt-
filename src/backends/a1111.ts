@@ -1,0 +1,560 @@
+/**
+ * A1111 / Nightmare 出图后端。
+ *
+ * 两种传输:
+ * - server(默认):POST 同源 `/api/sd/*`,由宿主(TauriTavern 等)的 Rust/服务端代发。
+ *   安卓 WebView 的明文网络策略、CORS、局域网访问开关统统与页面无关,手机同机直连唯一可靠路径。
+ * - direct:页面直接 fetch `http://host:port/sdapi/v1/*`。需要服务端允许浏览器页面(跨域)
+ *   且宿主允许明文 http;桌面 SillyTavern + 同机 A1111 时最直接。
+ *
+ * 两种模式下的 A1111 语义一致:载荷字段走 `/sdapi/v1/txt2img`,图片回 images[0] 的完整
+ * PNG base64(与 LocalDream 的裸 RGB 不同,必须按 PNG 处理)。
+ */
+
+import { parseSize, pickSize, type ImageSize, type Orientation } from '@/backends/size';
+import type { ComfyImageResult } from '@/backends/comfyui';
+import type { GenerationParams } from '@/generationMeta';
+import { getContext } from '@/st/context';
+
+export type A1111Mode = 'server' | 'direct';
+
+/** 传输模式;历史配置可能是空串,一律按 server 处理。 */
+export function normalizeA1111Mode(value: unknown): A1111Mode {
+  return value === 'direct' ? 'direct' : 'server';
+}
+
+export interface A1111Settings {
+  /** 服务地址,如 http://127.0.0.1:8820 */
+  url: string;
+  /** Basic 凭据原文 `用户名:令牌`;Nightmare 认冒号后的令牌。空串=不鉴权。 */
+  auth: string;
+  mode: A1111Mode;
+  /** 底模 checkpoint 覆盖;空串=用服务端当前模型。 */
+  model: string;
+  /** 采样器名(`DPM++ 2M SDE`);空串=用服务端/模型默认。 */
+  sampler: string;
+  /** 调度器(`Karras`/`Automatic`);空串=不指定。 */
+  scheduler: string;
+  steps: number;
+  /** CFG Scale;允许 0(Turbo/LCM 一类模型有意义)。 */
+  cfg: number;
+  /** 正向前缀(质量词),拼在提示词最前。 */
+  qualityTags: string;
+  /** 负面提示词。 */
+  negativePrompt: string;
+  /** 竖屏尺寸,如 832×1216。 */
+  portraitSize: string;
+  /** 横屏尺寸,如 1216×832。 */
+  landscapeSize: string;
+}
+
+export function a1111Defaults(): A1111Settings {
+  return {
+    // Nightmare 的 A1111 兼容层固定监听 8820;A1111/Forge 常见 7860,用户自行改。
+    url: 'http://127.0.0.1:8820',
+    auth: '',
+    mode: 'server',
+    model: '',
+    sampler: 'DPM++ 2M SDE',
+    scheduler: 'Karras',
+    steps: 28,
+    cfg: 6,
+    qualityTags: '',
+    negativePrompt: 'lowres, bad anatomy, worst quality, low quality',
+    portraitSize: '832×1216',
+    landscapeSize: '1216×832',
+  };
+}
+
+/**
+ * CFG 取值:0 是合法值(无引导/Turbo 一类),负数与非数字则回落默认。
+ * 用 `||` 会把显式 0 吃掉,用 `Math.max(0,x)` 又会把 -5 悄悄变成 0 —— 两种都不对。
+ */
+function cfgValue(raw: unknown, fallback: number): number {
+  const value = typeof raw === 'number' ? raw : Number.parseFloat(String(raw ?? ''));
+  if (!Number.isFinite(value) || value < 0) return fallback;
+  return Math.min(30, value);
+}
+
+function text(value: unknown, fallback: string): string {
+  return typeof value === 'string' ? value : fallback;
+}
+
+function number(value: unknown, fallback: number, min: number, max: number): number {
+  const n = typeof value === 'number' ? value : Number.parseFloat(String(value ?? ''));
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(max, Math.max(min, n));
+}
+
+export function normalizeA1111(raw: unknown, d: A1111Settings): A1111Settings {
+  const r = (raw ?? {}) as Partial<Record<keyof A1111Settings, unknown>>;
+  return {
+    url: text(r.url, d.url).trim() || d.url,
+    auth: text(r.auth, d.auth).trim(),
+    mode: normalizeA1111Mode(r.mode),
+    model: text(r.model, d.model).trim(),
+    sampler: text(r.sampler, d.sampler).trim(),
+    scheduler: text(r.scheduler, d.scheduler).trim(),
+    steps: Math.round(number(r.steps, d.steps, 1, 150)),
+    // 显式 0 必须留住(真值判断会把 0 吃掉);只有缺值/负数/非法值才回落默认
+    cfg: cfgValue(r.cfg, d.cfg),
+    qualityTags: text(r.qualityTags, d.qualityTags),
+    negativePrompt: text(r.negativePrompt, d.negativePrompt),
+    portraitSize: text(r.portraitSize, d.portraitSize) || d.portraitSize,
+    landscapeSize: text(r.landscapeSize, d.landscapeSize) || d.landscapeSize,
+  };
+}
+
+const SERVER_BASE = '/api/sd';
+/** 服务端没有 samplers 路由时的建议清单(Nightmare 只认模型家族里已有的那几支)。 */
+export const A1111_SAMPLER_HINTS = [
+  'DPM++ 2M SDE',
+  'DPM++ 2M',
+  'DPM++ 3M SDE',
+  'DPM++ 3M',
+  'DPM++ SDE',
+  'Euler A',
+  'Euler',
+  'LCM',
+];
+
+export const A1111_SCHEDULER_HINTS = ['Karras', 'Exponential', 'Automatic'];
+
+export function a1111Base(conn: A1111Settings): string {
+  return conn.url.trim().replace(/\/+$/, '');
+}
+
+function authHeader(conn: A1111Settings): Record<string, string> {
+  const auth = conn.auth.trim();
+  if (!auth) return {};
+  // A1111 风格:`用户名:密码`;Nightmare 只取冒号后那段作令牌。
+  try {
+    return { Authorization: `Basic ${btoa(auth)}` };
+  } catch {
+    // 非 Latin1 字符会让 btoa 抛错;此时交由服务端按路径/无鉴权处理,不在这里编造凭据。
+    return {};
+  }
+}
+
+function serverHeaders(): Record<string, string> {
+  try {
+    const context = getContext();
+    if (context && typeof context.getRequestHeaders === 'function') return context.getRequestHeaders();
+  } catch {
+    /* 取不到宿主头时用最小头,让同源路由照常工作 */
+  }
+  return { 'Content-Type': 'application/json' };
+}
+
+async function readError(response: Response, label: string): Promise<Error> {
+  let detail = '';
+  try {
+    const raw = await response.text();
+    try {
+      const parsed = JSON.parse(raw) as { error?: unknown; detail?: unknown; message?: unknown };
+      detail = String(parsed.error ?? parsed.detail ?? parsed.message ?? raw);
+    } catch {
+      detail = raw;
+    }
+  } catch {
+    /* 读不出正文就算了 */
+  }
+  detail = detail.replace(/\s+/g, ' ').slice(0, 300);
+  const tokenWords = /a token is needed|unauthorized|invalid token|\b401\b/i.test(detail);
+  const hint =
+    response.status === 401 || (response.status >= 500 && tokenWords)
+      ? '令牌校验失败:检查 Nightmare 设置→高级→API 里的 token'
+      : response.status === 404
+        ? '接口不存在:确认地址与端口(Nightmare 为 8820)'
+        : response.status === 409
+          ? '服务端忙或模型不可用'
+          : response.status === 501
+            ? '当前宿主未实现该接口'
+            : '';
+  return new Error(`${label}失败(HTTP ${response.status})${hint ? ` · ${hint}` : ''}${detail ? ` · ${detail}` : ''}`);
+}
+
+interface Attempt {
+  mode: A1111Mode;
+  ok: boolean;
+  error?: Error;
+}
+
+/** server 模式探测:同源 /api/sd/ping(空 200 即成功,不要强行解析 JSON)。 */
+async function probeServer(conn: A1111Settings, signal?: AbortSignal): Promise<Response> {
+  return fetch(`${SERVER_BASE}/ping`, {
+    method: 'POST',
+    headers: serverHeaders(),
+    body: JSON.stringify({ url: a1111Base(conn), auth: conn.auth.trim() }),
+    signal,
+  });
+}
+
+/** direct 模式探测:GET /sdapi/v1/options,顺带能读到当前 checkpoint。 */
+async function probeDirect(conn: A1111Settings, signal?: AbortSignal): Promise<Response> {
+  return fetch(`${a1111Base(conn)}/sdapi/v1/options`, {
+    headers: { Accept: 'application/json', ...authHeader(conn) },
+    signal,
+  });
+}
+
+/**
+ * 解析出**真的能用**的传输模式。
+ *
+ * 用户多半不知道自己这套酒馆跑在 TauriTavern 里还是浏览器里,所以两种都试:
+ * 先试配置里的,拿不到再试另一种。两边都失败时把两条错误都带上,免得用户
+ * 只看到「连接失败」而去猜。
+ */
+async function resolveMode(conn: A1111Settings, signal?: AbortSignal): Promise<A1111Mode> {
+  const order: A1111Mode[] = conn.mode === 'direct' ? ['direct', 'server'] : ['server', 'direct'];
+  const attempts: Attempt[] = [];
+  for (const mode of order) {
+    try {
+      const response = mode === 'server' ? await probeServer(conn, signal) : await probeDirect(conn, signal);
+      if (response.ok) return mode;
+      attempts.push({ mode, ok: false, error: await readError(response, mode === 'server' ? '服务端转发' : '直连') });
+    } catch (e) {
+      if ((e as Error)?.name === 'AbortError') throw e;
+      attempts.push({ mode, ok: false, error: e as Error });
+    }
+  }
+  const detail = attempts.map(a => `${a.mode === 'server' ? '代理' : '直连'}:${a.error?.message ?? '失败'}`).join(' | ');
+  throw new Error(`连不上出图服务。${detail}`);
+}
+
+function extractNames(data: unknown): string[] {
+  if (!Array.isArray(data)) return [];
+  const names: string[] = [];
+  for (const item of data) {
+    if (typeof item === 'string') {
+      // Nightmare 的 samplers 路由返回的是字符串化 JSON 数组的成员
+      names.push(item);
+      continue;
+    }
+    const rec = item as { value?: unknown; text?: unknown; title?: unknown; model_name?: unknown; name?: unknown };
+    const name = rec.value ?? rec.title ?? rec.model_name ?? rec.name ?? rec.text;
+    if (typeof name === 'string' && name) names.push(name);
+  }
+  return [...new Set(names)];
+}
+
+/** 拉模型清单。server 返回 `[{value,text}]`,direct 返回 `[{title,model_name}]`,两者都收。 */
+export async function fetchA1111Models(conn: A1111Settings, signal?: AbortSignal): Promise<string[]> {
+  const mode = await resolveMode(conn, signal);
+  const response =
+    mode === 'server'
+      ? await fetch(`${SERVER_BASE}/models`, {
+          method: 'POST',
+          headers: serverHeaders(),
+          body: JSON.stringify({ url: a1111Base(conn), auth: conn.auth.trim() }),
+          signal,
+        })
+      : await fetch(`${a1111Base(conn)}/sdapi/v1/sd-models`, {
+          headers: { Accept: 'application/json', ...authHeader(conn) },
+          signal,
+        });
+  if (!response.ok) throw await readError(response, '读取模型列表');
+  const text = await response.text();
+  let data: unknown = [];
+  try {
+    data = JSON.parse(text);
+  } catch {
+    throw new Error('模型列表不是合法 JSON');
+  }
+  const names = extractNames(data);
+  if (!names.length) throw new Error('服务端没有返回已安装模型');
+  return names;
+}
+
+/** 拉采样器清单;拿不到就用建议清单,不让这一步挡住出图。 */
+export async function fetchA1111Samplers(conn: A1111Settings, signal?: AbortSignal): Promise<string[]> {
+  try {
+    const mode = await resolveMode(conn, signal);
+    const response =
+      mode === 'server'
+        ? await fetch(`${SERVER_BASE}/samplers`, {
+            method: 'POST',
+            headers: serverHeaders(),
+            body: JSON.stringify({ url: a1111Base(conn), auth: conn.auth.trim() }),
+            signal,
+          })
+        : await fetch(`${a1111Base(conn)}/sdapi/v1/samplers`, {
+            headers: { Accept: 'application/json', ...authHeader(conn) },
+            signal,
+          });
+    if (!response.ok) return A1111_SAMPLER_HINTS;
+    const names = extractNames(await response.json());
+    return names.length ? names : A1111_SAMPLER_HINTS;
+  } catch {
+    return A1111_SAMPLER_HINTS;
+  }
+}
+
+export interface A1111TestResult {
+  /** 实际可用的传输模式(可能与设置里选的不同,UI 应回显它)。 */
+  mode: A1111Mode;
+  models: string[];
+  /** 服务端当前 checkpoint(读不到时为空串)。 */
+  currentModel: string;
+}
+
+/** 「测试连接」:探活 + 拉模型;任何一步失败都抛出带原因的错误。 */
+export async function testA1111Connection(conn: A1111Settings, signal?: AbortSignal): Promise<A1111TestResult> {
+  const mode = await resolveMode(conn, signal);
+  let models: string[] = [];
+  try {
+    models = await fetchA1111Models(conn, signal);
+  } catch (e) {
+    // 4xx/5xx 是服务端的真实答复(典型:令牌不对),必须让用户看到;
+    // 只有「宿主没有这条路由」(404/501)才当作没有模型清单,继续走完连通判定。
+    const message = String((e as Error)?.message ?? '');
+    if (!/HTTP (404|501)/.test(message)) throw e;
+  }
+  let currentModel = '';
+  if (mode === 'direct') {
+    try {
+      const response = await fetch(`${a1111Base(conn)}/sdapi/v1/options`, {
+        headers: { Accept: 'application/json', ...authHeader(conn) },
+        signal,
+      });
+      if (response.ok) {
+        const data = (await response.json()) as { sd_model_checkpoint?: unknown };
+        currentModel = typeof data.sd_model_checkpoint === 'string' ? data.sd_model_checkpoint : '';
+      }
+    } catch {
+      /* 只是补充信息 */
+    }
+  }
+  return { mode, models, currentModel };
+}
+
+export interface A1111GenInput {
+  /** 正向 danbooru 短 tag。 */
+  prompt: string;
+  /** 自然语言补充(可空)。 */
+  nl?: string;
+  /** 本画面动态负面(可空)。 */
+  negative?: string;
+  seed: number;
+  size: Orientation;
+}
+
+export interface A1111GenOutput {
+  result: ComfyImageResult;
+  seed: number;
+  /** 实际下发的像素尺寸(服务端可能就近取整)。 */
+  width: number;
+  height: number;
+  params: GenerationParams;
+}
+
+/** 拼正向提示词:质量词前缀 + tag + 自然语言。 */
+export function composeA1111Prompt(conn: A1111Settings, input: A1111GenInput): string {
+  return [conn.qualityTags.trim(), input.prompt.trim(), (input.nl ?? '').trim()].filter(Boolean).join(', ');
+}
+
+export function composeA1111Negative(conn: A1111Settings, input: A1111GenInput): string {
+  return [conn.negativePrompt.trim(), (input.negative ?? '').trim()].filter(Boolean).join(', ');
+}
+
+/** 按方向取像素;解析不出时 832×1216 / 1216×832。 */
+export function a1111Size(conn: A1111Settings, orientation: Orientation): ImageSize {
+  const pair = { portraitSize: conn.portraitSize, landscapeSize: conn.landscapeSize };
+  const parsed = parseSize(pickSize(pair, orientation));
+  if (parsed) return parsed;
+  return orientation === 'landscape' ? { width: 1216, height: 832 } : { width: 832, height: 1216 };
+}
+
+export function buildA1111Payload(conn: A1111Settings, input: A1111GenInput): Record<string, unknown> {
+  const size = a1111Size(conn, input.size);
+  const payload: Record<string, unknown> = {
+    prompt: composeA1111Prompt(conn, input),
+    negative_prompt: composeA1111Negative(conn, input),
+    // 服务端会各自再夹一次(A1111 1..150、Nightmare 同样),这里先夹免得发出明显越界的值
+    steps: Math.min(150, Math.max(1, Math.round(conn.steps) || 28)),
+    cfg_scale: cfgValue(conn.cfg, 6),
+    width: size.width,
+    height: size.height,
+    batch_size: 1,
+    n_iter: 1,
+    // <0 表示「服务端随机」,A1111 的口径就是 -1;不要悄悄改成 0(那是固定种子)
+    seed: Number.isFinite(input.seed) && input.seed >= 0 ? Math.trunc(input.seed) : -1,
+    save_images: false,
+    send_images: true,
+    do_not_save_samples: true,
+    do_not_save_grid: true,
+  };
+  if (conn.sampler.trim()) payload.sampler_name = conn.sampler.trim();
+  if (conn.scheduler.trim()) payload.scheduler = conn.scheduler.trim();
+  if (conn.model.trim()) {
+    payload.override_settings = { sd_model_checkpoint: conn.model.trim() };
+    payload.override_settings_restore_afterwards = true;
+  }
+  return payload;
+}
+
+const PNG_SIGNATURE = '\x89PNG\r\n\x1a\n';
+
+const CRC_TABLE = (() => {
+  const table = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    table[n] = c >>> 0;
+  }
+  return table;
+})();
+
+function crc32(bytes: Uint8Array, start: number, end: number): number {
+  let c = 0xffffffff;
+  for (let i = start; i < end; i++) c = CRC_TABLE[(c ^ bytes[i]) & 0xff] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+function u32(bytes: Uint8Array, at: number): number {
+  return ((bytes[at] << 24) | (bytes[at + 1] << 16) | (bytes[at + 2] << 8) | bytes[at + 3]) >>> 0;
+}
+
+/**
+ * PNG 容器完整性校验(不解码像素)。
+ *
+ * 为什么值得写这么多:出图接口只要回一段能编成 base64 的东西,下游就会把它当图存进楼层、
+ * 标成「完成」。截断的半张图在这里被放过去,用户看到的是坏图 + 成功记录 —— 比直接报错更糟。
+ * 所以这里逐块验边界与 CRC、要求 IHDR 尺寸合法、至少一个 IDAT、并以 IEND 收尾且无尾随数据。
+ */
+export function assertPngBase64(base64: string, label: string): { width: number; height: number } {
+  if (!base64 || typeof base64 !== 'string') throw new Error(`${label}:服务端没有返回图片数据`);
+  const stripped = base64.replace(/^data:image\/[a-z+.-]+;base64,/i, '');
+  const raw = atob(stripped);
+  const bytes = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+
+  if (bytes.length < 8 + 25 + 12) throw new Error(`${label}:返回的图片数据过短,可能被截断`);
+  for (let i = 0; i < 8; i++) {
+    if (bytes[i] !== PNG_SIGNATURE.charCodeAt(i)) {
+      throw new Error(`${label}:返回的不是 PNG 图片(要 A1111 的完整 PNG base64,不是裸 RGB)`);
+    }
+  }
+
+  let pos = 8;
+  let width = 0;
+  let height = 0;
+  let idatSeen = 0;
+  let ended = false;
+  while (pos < bytes.length) {
+    if (pos + 12 > bytes.length) throw new Error(`${label}:PNG 数据被截断(块头不完整)`);
+    const length = u32(bytes, pos);
+    const type = String.fromCharCode(bytes[pos + 4], bytes[pos + 5], bytes[pos + 6], bytes[pos + 7]);
+    if (!/^[A-Za-z]{4}$/.test(type)) throw new Error(`${label}:PNG 块类型非法`);
+    if (length > 0x7fffffff || pos + 12 + length > bytes.length) {
+      throw new Error(`${label}:PNG 数据被截断(${type} 块不完整)`);
+    }
+    const dataEnd = pos + 8 + length;
+    if (crc32(bytes, pos + 4, dataEnd) !== u32(bytes, dataEnd)) {
+      throw new Error(`${label}:PNG ${type} 块 CRC 校验失败`);
+    }
+    if (pos === 8) {
+      if (type !== 'IHDR' || length !== 13) throw new Error(`${label}:PNG 首块不是合法 IHDR`);
+      width = u32(bytes, pos + 8);
+      height = u32(bytes, pos + 12);
+      if (!(width > 0 && height > 0 && width <= 65535 && height <= 65535)) {
+        throw new Error(`${label}:PNG IHDR 尺寸非法`);
+      }
+    } else if (type === 'IHDR') {
+      throw new Error(`${label}:PNG 出现重复 IHDR`);
+    }
+    if (type === 'IDAT') idatSeen++;
+    pos = dataEnd + 4;
+    if (type === 'IEND') {
+      if (length !== 0) throw new Error(`${label}:PNG IEND 块长度非 0`);
+      ended = true;
+      break;
+    }
+  }
+  if (!idatSeen) throw new Error(`${label}:PNG 缺少 IDAT 图像数据`);
+  if (!ended) throw new Error(`${label}:PNG 缺少 IEND 结束块(数据不完整)`);
+  if (pos !== bytes.length) throw new Error(`${label}:PNG IEND 之后存在多余数据`);
+  return { width, height };
+}
+
+function parseSeed(info: unknown): number | null {
+  let data = info;
+  if (typeof info === 'string') {
+    try {
+      data = JSON.parse(info);
+    } catch {
+      return null;
+    }
+  }
+  if (!data || typeof data !== 'object') return null;
+  const rec = data as { seed?: unknown; all_seeds?: unknown };
+  const seed = Array.isArray(rec.all_seeds) ? rec.all_seeds[0] : rec.seed;
+  return typeof seed === 'number' && Number.isFinite(seed) ? seed : null;
+}
+
+/**
+ * 出一张图。失败时抛错,不返回占位图;abort 时原样抛 AbortError。
+ *
+ * 注意:`/api/sd/generate` 的取消只会中断等待,服务端那台机器可能还在算
+ * (A1111 要 `/interrupt`、Nightmare 要 `/cancel`,两边不通用),所以这里不承诺「已停止」。
+ */
+export async function generateA1111Image(
+  conn: A1111Settings,
+  input: A1111GenInput,
+  signal?: AbortSignal,
+): Promise<A1111GenOutput> {
+  const payload = buildA1111Payload(conn, input);
+  const mode = await resolveMode(conn, signal);
+  const endpoint = mode === 'server' ? `${SERVER_BASE}/generate` : `${a1111Base(conn)}/sdapi/v1/txt2img`;
+  const init: RequestInit =
+    mode === 'server'
+      ? {
+          method: 'POST',
+          headers: serverHeaders(),
+          body: JSON.stringify({ url: a1111Base(conn), auth: conn.auth.trim(), ...payload }),
+          signal,
+        }
+      : {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...authHeader(conn) },
+          body: JSON.stringify(payload),
+          signal,
+        };
+
+  const response = await fetch(endpoint, init);
+  if (!response.ok) throw await readError(response, '出图');
+
+  const text = await response.text();
+  let data: { images?: unknown; info?: unknown };
+  try {
+    data = JSON.parse(text) as { images?: unknown; info?: unknown };
+  } catch {
+    throw new Error('出图接口返回的不是合法 JSON');
+  }
+  const first = Array.isArray(data.images) ? data.images[0] : undefined;
+  const base64 = typeof first === 'string' ? first.replace(/^data:image\/[a-z+.-]+;base64,/i, '') : '';
+  assertPngBase64(base64, '出图');
+
+  const size = a1111Size(conn, input.size);
+  const actualSeed = parseSeed(data.info) ?? input.seed;
+  return {
+    result: {
+      url: `data:image/png;base64,${base64}`,
+      filename: `a1111-${Date.now()}.png`,
+      format: 'png',
+      // data URL 不需要释放
+      revoke() {},
+    },
+    seed: actualSeed,
+    width: size.width,
+    height: size.height,
+    params: {
+      mode: mode === 'server' ? 'a1111-server' : 'a1111-direct',
+      sampler: conn.sampler,
+      scheduler: conn.scheduler,
+      steps: Math.round(conn.steps),
+      cfg: conn.cfg,
+      baseModel: conn.model,
+    },
+  };
+}

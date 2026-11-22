@@ -1,0 +1,49 @@
+# 柏宝绘 · A1111/Nightmare 版
+
+把 Nightmare（或任何 A1111 / Forge / reForge）接入柏宝绘出图。
+
+柏宝绘 0.4.29 的「WebUI 渠道」是空壳（面板禁用、入口隐藏、生成器只分派 NAI/ComfyUI），
+本仓库把那部分补成真正可用的后端，可以直接填地址出图，其它渠道行为不变。
+
+- 版本：`0.4.29+a1111.1`（基于上游 0.4.29）
+- 上游：https://github.com/stilljy-commits/ST-BaiBai-Image
+- `auto_update: false` —— 不会被上游自动覆盖
+
+## 安装（酒馆「安装扩展」里填仓库地址）
+
+Host 侧需要能访问这个仓库地址（git 或 HTTPS 均可）。安装后目录名即仓库名 `baibai-a1111`。
+
+装完重启酒馆 / 刷新，扩展列表出现 **柏宝绘 · A1111/Nightmare**。
+**不要与原版柏宝绘同时启用**：两者共用 `extension_settings['baibai_image']` 与同一套图库、楼层标记。
+
+## 配置
+
+1. Nightmare → 设置 → 高级 → API → 打开 **Listen on the local network**，复制 token；先装好并选中模型。
+2. 柏宝绘 → 渠道 → **A1111**：
+   - 服务地址：`http://127.0.0.1:8820`（A1111/Forge 常见 `7860`）
+   - 认证：`用户名:令牌`，例如 `tavern:<token>`；不鉴权的 A1111 留空
+   - 传输方式：**酒馆服务端转发 /api/sd**（手机推荐，绕开 WebView 明文与 CORS）/ 页面直连 `/sdapi/v1`
+   - 模型、采样器、调度器、步数、CFG、横竖尺寸、正负面词按模型填
+3. 点「测试连接」→「使用此渠道出图」。
+
+## 已知限制
+
+- 停止只中断酒馆侧等待；对应服务端的 `/interrupt`(A1111) 与 `/cancel`(Nightmare) 不同，需去各自界面真停。
+- A1111 兼容层不回传采样步，没有逐步进度。
+- 换模型走每次请求的 `override_settings.sd_model_checkpoint`，不依赖服务端 `/progress` 的 `state.job_count`。
+- 不支持 Hires fix / ADetailer / LoRA / 图生图（这些需要 Nightmare 原生 `/run`）。
+
+## 从源码构建
+
+```bash
+npm i
+npx vite build      # 产出 dist/index.js + dist/index.css
+```
+
+依赖只有 `vue@3.5.41` 与 `fflate@0.8.3`。构建细节见上游发布包 sourcemap 还原说明（`src/styles/base.css`
+与 `release-notes.json` 在上游未随包发布，本仓库已补回）。
+
+## 许可与归属
+
+上游作者：柏柏（stilljy-commits）。本仓库仅做 A1111 渠道的实现补全，其余代码与界面均来自上游 0.4.29，
+请遵守上游仓库的授权与使用条款。
