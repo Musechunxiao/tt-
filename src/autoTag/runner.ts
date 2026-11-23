@@ -313,6 +313,14 @@ async function runForFloor(floor: number, opts: RunOptions = {}): Promise<void> 
     const retries = Math.max(0, Math.floor(Number(settings.autoTag.retryCount) || 0));
     let plan: ImagePlan | null = null;
     let lastError = '';
+    /**
+     * 因**对应性校验**失败而被拒的那一版(JSON 本身合法)。
+     *
+     * 重试耗尽时拿它兜底:校验是质量守卫,不是可用性闸门——把它当成硬失败,
+     * 用户就会一次也拿不到图(初版把省略号摘抄判成幻觉时就出现过这种全灭)。
+     * 协议类失败(缺 images、位置不存在、JSON 解析不了)不兜底:那是真的没法用。
+     */
+    let rejectedByGrounding: ImagePlan | null = null;
     for (let attempt = 0; attempt <= retries && !plan; attempt++) {
       if (controller.signal.aborted) {
         processed.delete(identity);
@@ -348,10 +356,16 @@ async function runForFloor(floor: number, opts: RunOptions = {}): Promise<void> 
                 position: image.position,
                 segments: preparedTarget.segments,
               })),
+              settings.autoTag.grounding,
             );
-            if (grounding.ok === false) throw new Error(grounding.message);
+            if (grounding.ok === false) {
+              // 留住这一版:若重试也救不回来,它是唯一能出图的东西(见下方兜底)
+              rejectedByGrounding = candidate;
+              throw new Error(grounding.message);
+            }
           }
           parsed.plan = candidate;
+          rejectedByGrounding = null;
         };
         // 有重试时给 source 带上第几次,历史里两条记录一眼看出是重试关系
         const source = slot
@@ -393,6 +407,18 @@ async function runForFloor(floor: number, opts: RunOptions = {}): Promise<void> 
         lastError = error instanceof Error ? error.message : String(error);
         console.warn(`[柏宝绘] 第 ${floor} 楼第 ${attempt + 1}/${retries + 1} 次生成 tag 失败`, error);
       }
+    }
+    if (!plan && rejectedByGrounding) {
+      // 重试耗尽,但有一版 JSON 合法、只是没通过对应性校验:照样出图,附一条警告。
+      // 宁可能有一次画面不够贴切,也不让用户一张图都拿不到 —— 判断失误的代价该由
+      // 插件承担(提示+可回退),不该由用户承担(空白)。
+      plan = rejectedByGrounding;
+      diagnostic('grounding:fallback', { floor, reason: lastError.slice(0, 200) });
+      // 单参调用:项目里 toastr 的类型声明只有 1 个形参,双参会多一个 TS2554
+      // (既有 40 个基线错误里多数就是这类)。新代码不再扩大该噪音。
+      toastr.warning(
+        `柏宝绘：画面依据对不上，已放行\n${lastError}${retries > 0 ? `（已重试 ${retries} 次）` : ''}\n本次仍按最后一版出图；若频繁出现，可到设置把「画面与正文的校验严格度」调成宽松或关闭。`,
+      );
     }
     if (!plan) {
       // 重试耗尽:允许同一正文在后续重新渲染后再试

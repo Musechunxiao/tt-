@@ -40,6 +40,6 @@ export {
 } from '@/backends/animaPrompt';
 
 export { effectiveA1111SpecFamily, resolveJailbreak, expandNlSections } from '@/autoTag/prompt';
-export { DEFAULT_JAILBREAK_PROMPT, normalizeA1111SpecScope } from '@/state/settings';
+export { DEFAULT_JAILBREAK_PROMPT, normalizeA1111SpecScope, normalizeAutoTagGrounding } from '@/state/settings';
 
-export { checkGrounding, checkPlanGrounding, normalizeForMatch } from '@/autoTag/grounding';
+export { checkGrounding, checkPlanGrounding, normalizeForMatch, splitEvidenceParts, partsInOrder } from '@/autoTag/grounding';

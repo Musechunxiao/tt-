@@ -398,6 +398,7 @@ async function analyze(s: Session, job: Job): Promise<Payload> {
         // 与 runner 同一口径:画面必须能在正文里找到出处,否则判失败走重试。
         const grounding = checkPlanGrounding(
           parsed.images.map(image => ({ evidence: image.evidence, position: image.position, segments: target.segments })),
+          s.options.grounding,
         );
         if (grounding.ok === false) throw new Error(grounding.message);
         splitStreamBatch(parsed, batch);

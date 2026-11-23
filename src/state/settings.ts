@@ -538,6 +538,13 @@ export interface AutoTagSettings {
    * 更有用的是拿一条对话在两种口径下对比效果,而不必来回改面板设置。
    */
   a1111SpecScope: AutoTagSpecScope;
+  /**
+   * 画面与正文对应性校验的严格度;默认 lenient。
+   *
+   * ⚠ 这个开关存在的理由:校验本身也会出错。初版把「省略号压缩摘抄」判成幻觉,
+   * 结果用户一张图都拿不到。留一个能一键降级的开关,比让用户去改源码现实。
+   */
+  grounding: AutoTagGrounding;
 }
 
 /**
@@ -1429,6 +1436,20 @@ E. 分页规划
 /** A1111 渠道取哪一族提示词集:auto 跟面板,另两个钉死。 */
 export type AutoTagSpecScope = 'auto' | 'anima' | 'sdxl';
 
+/**
+ * 画面与正文对应性校验的严格度。
+ *
+ * - `lenient`(默认):要求 evidence 的多数片段能在它声明的段落里找到。
+ *   模型漏抄一两段、或用省略号跳字,都放过——**质量守卫不该变成可用性闸门**。
+ * - `strict`:每个片段都要命中。适合想把它当质量闸门、宁可多试几次的场景。
+ * - `off`:完全不校验。证据字段仍会让模型照正文写,只是不再拦截。
+ */
+export type AutoTagGrounding = 'lenient' | 'strict' | 'off';
+
+export function normalizeAutoTagGrounding(value: unknown): AutoTagGrounding {
+  return value === 'strict' || value === 'off' ? value : 'lenient';
+}
+
 export interface AutoTagPrompts {
   /** 破限词:置顶 system,降低副 API 拒答率。 */
   jailbreak: string;
@@ -1679,6 +1700,7 @@ function defaults(): ImageSettings {
         sdxlThinking: '',
       },
       a1111SpecScope: 'auto',
+      grounding: 'lenient',
     },
     excludes: excludesDefaults(),
     storage: { saveAsJpeg: true },
@@ -2335,6 +2357,7 @@ function normalize(raw: unknown): ImageSettings {
       };
     })(),
     a1111SpecScope: normalizeA1111SpecScope(rt.a1111SpecScope),
+    grounding: normalizeAutoTagGrounding(rt.grounding),
   };
   merged.excludes = normalizeExcludes(r.excludes);
   // 存储行为:嵌套对象逐字段兜底(老数据无 storage 键 → 默认关)
