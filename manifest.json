@@ -3,9 +3,9 @@
   "loading_order": 100,
   "requires": [],
   "optional": [],
-  "js": "dist/index.js?ver=0.4.29+a1111.7",
+  "js": "dist/index.js?ver=0.4.29+a1111.8",
   "author": "柏柏",
-  "version": "0.4.29+a1111.7",
+  "version": "0.4.29+a1111.8",
   "homePage": "https://github.com/stilljy-commits/ST-BaiBai-Image",
   "auto_update": false,
   "minimum_client_version": "1.12.13",
@@ -14,5 +14,6 @@
     "校验分三档：宽松（默认，多数依据对上即过）/ 严格（每段都要命中）/ 关闭（不校验）。设置 → 自动 tag 里有选择栏，被误拦时不用改代码就能降级。",
     "重试耗尽不再一张图都不出：若有一版 JSON 合法、只是没通过依据校验，仍按那一版出图并给一条可关闭的警告。判断失误的代价由插件承担（提示 + 可回退），不该让用户拿空白。",
     "契约措辞改短：evidence 从「10~40 字逐字摘抄」改为「6~20 字连续原文」，并明确别自己加省略号跳字——旧措辞本身就在诱使模型拼长串。"
-  ]
+  ],
+  "css": ""
 }
