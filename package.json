@@ -2,7 +2,7 @@
   "name": "baibai-a1111-build",
   "private": true,
   "type": "module",
-  "version": "0.4.29+a1111.10",
+  "version": "0.4.29+a1111.11",
   "scripts": {
     "build": "vite build"
   },

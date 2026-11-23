@@ -2,6 +2,7 @@
 import {
   A1111_LORA_MAX,
   A1111_LORA_MIN,
+  loraCandidates,
   A1111_SAMPLER_HINTS,
   A1111_SCHEDULER_HINTS,
   fetchA1111Models,
@@ -174,11 +175,21 @@ const loraPreview = computed(() => formatA1111Loras(settings.a1111.loraSpec));
  * 2. 把历史上用过的名字记下来当候选(见 `knownLoraNames`)。
  * 不假装能读到一个我们读不到的东西。
  */
-const knownLoraNames = computed(() => {
-  const seen = new Set<string>();
-  for (const row of loraRows.value) if (row.name.trim()) seen.add(row.name.trim());
-  return [...seen];
-});
+const loraOptions = computed(() => loraCandidates(settings.a1111));
+
+/** 把一个新名字加进「补充候选」,之后就能在下拉里选它。 */
+const loraNewName = ref('');
+function addLoraName() {
+  const name = loraNewName.value.trim();
+  if (!name) return;
+  if (!settings.a1111.loraExtraNames.includes(name) && !settings.a1111.loraNames.includes(name)) {
+    settings.a1111.loraExtraNames = [...settings.a1111.loraExtraNames, name];
+  }
+  loraNewName.value = '';
+}
+function removeLoraName(name: string) {
+  settings.a1111.loraExtraNames = settings.a1111.loraExtraNames.filter(n => n !== name);
+}
 
 /**
  * 两个下拉的选中值**从设置里读**,不用本地 ref。
@@ -373,6 +384,11 @@ function clearTest() {
             <p class="bbi-field-hint">
               选具体模型时每次请求都会带上 checkpoint 覆盖;留空则用服务端当前模型(Nightmare 建议先在 App 里选好)。
             </p>
+            <p class="bbi-field-hint">
+              ⚠ <b>留空更快</b>：填了具体模型，每个请求都会带一次换模型判定，与后端已加载的模型不一致时
+              Nightmare 要重载（换模型、重建上下文），出图明显变慢。想用哪个模型先在 Nightmare 里选好，
+              这里留空即可。
+            </p>
           </div>
 
           <div class="bbi-field">
@@ -384,18 +400,21 @@ function clearTest() {
               没加 LoRA。加速档（如 dmd2 4step）必须在这里显式挂上——服务端的 checkpoint 里不含它。
             </p>
             <div v-for="(row, index) in loraRows" :key="index" class="field-row">
-              <input
-                class="bbi-input"
-                type="text"
+              <!--
+                下拉而不是输入框:名字要和服务端 `models/_loras/` 里的文件名逐字一致,
+                凭记忆敲一个字符的差别,Nightmare 就静默跳过(PromptLoras.resolve 返回
+                null 即忽略,不报错)。能选的绝不让用户敲。
+              -->
+              <select
+                class="bbi-input bbi-select"
                 :value="row.name"
-                placeholder="文件名，如 dmd2_sdxl_4step_lora.safetensors"
-                spellcheck="false"
-                :list="`bbi-lora-names-${index}`"
-                @change="setLoraName(index, ($event.target as HTMLInputElement).value)"
-              />
-              <datalist :id="`bbi-lora-names-${index}`">
-                <option v-for="n in knownLoraNames" :key="n" :value="n" />
-              </datalist>
+                @change="setLoraName(index, ($event.target as HTMLSelectElement).value)"
+              >
+                <option value="">选一个 LoRA…</option>
+                <option v-for="n in loraOptions" :key="n" :value="n">{{ n }}</option>
+                <!-- 已选但不在候选里的名字(手改过设置)保留,否则下拉会把它吞掉 -->
+                <option v-if="row.name && !loraOptions.includes(row.name)" :value="row.name">{{ row.name }}</option>
+              </select>
               <input
                 class="bbi-input bbi-input-num"
                 type="number"
@@ -416,6 +435,32 @@ function clearTest() {
             <p class="bbi-field-hint">
               ⚠ 只有<b>吃 LoRA 的底模</b>才生效（Nightmare 里是 SD 1.5/SDXL 的 Swap 转换版与各 DiT 家族）；
               普通 Anima QNN 包与未转换的 SDXL 会忽略它。名字拼错时服务端会静默跳过——用上面那行「实际下发」核对。
+            </p>
+            <div class="field-row">
+              <input
+                class="bbi-input"
+                type="text"
+                v-model="loraNewName"
+                placeholder="装了新 LoRA？把文件名加进候选"
+                spellcheck="false"
+                @keydown.enter="addLoraName"
+              />
+              <button class="bbi-btn" type="button" :disabled="!loraNewName.trim()" @click="addLoraName">加进候选</button>
+            </div>
+            <p v-if="settings.a1111.loraExtraNames.length" class="bbi-field-hint">
+              自己补充的候选（点名字可移除）：
+              <button
+                v-for="n in settings.a1111.loraExtraNames"
+                :key="n"
+                class="bbi-chip"
+                type="button"
+                :title="`移除 ${n}`"
+                @click="removeLoraName(n)"
+              >{{ n }} ×</button>
+            </p>
+            <p class="bbi-field-hint">
+              候选来自插件内置的已知清单（读取时手机里 <code>Download/Nightmare/models/_loras/</code> 的 21 个文件）。
+              酒馆的插件沙箱没有列目录的权限，所以新装的 LoRA 要在这里手动加一次。
             </p>
           </div>
 

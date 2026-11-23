@@ -494,13 +494,15 @@ export async function buildAutoTagMessages(
     : '“已建档”只能按【角色固定外貌库】区块中的同名条目判断：只有名字实际列在该区块中才算已建档；世界书、角色卡、柏宝书或正文里的详细设定只是建档依据，绝不等于已经在库。每个在场正式角色必须二选一：指出库中的同名条目，或在 changes 中输出 field:"new"。一次性无名角色不在这条二选一之内：他既不建档也不写 changes，不需要指出任何库条目，缺档案是正常状态而非遗漏。';
   const newCharacterRule = comicOn ? `
    - ${existingProfileRule}
-   - 新档只记录已确认固定特征，原创新档至少 sex/hair/eyes，缺失时简洁决定一次；同人有可靠 fandom 与 sex 即可，不重做原作外貌穿搭。name 照抄原名，position 记首次出现的 P 位置。
+   - 新档只记录已确认固定特征，原创新档至少 sex/hair/eyes，缺失时简洁决定一次。name 照抄原名，position 记首次出现的 P 位置。
+   - **同人角色同样必须写全 hair 与 eyes**，不能只靠 fandom 顶替外貌：底模未必认得那个身份 tag，认不出就会每次现编一张脸——这正是「人物特征不一致」最常见的来源。fandom 是身份补充，不是外貌的替代。
    - 字段限 fandom/sex/hair/eyes/skin/body/extra/outfit；outfit 只收固定招牌着装，临时衣着、动作、道具不入档。
    - 已有角色的永久变化写 field/value 与生效 P 位置，变化前不用新状态；locked 不写 changes。无新增永久变化填 []，不输出命中证明。${newCharacterNlRule}` : `
    - **建档与入画是两件事**：有名有姓、设定或持续剧情给定、且不在【角色固定外貌库】里的正式角色，首次出场必须建档；一次性无名路人不建。反过来，不建档不等于不能入画，已建档也不等于必须入画——先按本图主体与核心互动取景，再为镜头内的人写外貌。无名角色若是核心互动的参与者，照常入画，不得因缺档案改选瞬间或裁掉他；仅仅在场不构成入画理由。
    - ${existingProfileRule}
    - 写法：{"name":"角色名","field":"new","fields":{"sex":"1girl","hair":"long black hair","eyes":"blue eyes"},"position":"P2","reason":"首次出场建档"}。position 只作记录，建档在本楼全程有效，任意位置的图都能立刻用这套外貌。
-   - 字段只放**长期不变的身体特征**：sex/hair/eyes/skin/body/extra 填性别、发色发型、瞳色、肤色、体型、标志特征；outfit 只填**固定不换的招牌着装**；同人角色必须写 fandom（Danbooru 身份 tag，格式 character name (copyright name)），原创角色不写。动作、姿势、场景、临时状态（standing、sitting、unzipped、湿身、伤势等）一律不进任何字段——档案会被之后每一张图照抄，写进姿势他就会永远保持那个姿势。
+   - 字段只放**长期不变的身体特征**：sex/hair/eyes/skin/body/extra 填性别、发色发型、瞳色、肤色、体型、标志特征；outfit 只填**固定不换的招牌着装**；同人角色必须写 fandom（Danbooru 身份 tag，格式 character name (copyright name)），原创角色不写。
+   - **同人角色除了 fandom，hair 与 eyes 也必须写全**（发色+长度/发型、瞳色）。fandom 只作身份补充，不能替代外貌：底模未必认得那个身份 tag，认不出就会每次现编一张脸。只写 fandom 不写外貌的建档视为不合格。动作、姿势、场景、临时状态（standing、sitting、unzipped、湿身、伤势等）一律不进任何字段——档案会被之后每一张图照抄，写进姿势他就会永远保持那个姿势。
    - 取值优先级：目标正文明确的当前外貌 > 柏宝书当前状态 > 角色卡/世界书明确人设 > 合理补全。人设写明颜色时原样转换，不得擅改。hair 与 eyes 必填（hair 含发色与长度/发型，eyes 含瞳色），缺任一项该条建档会被丢弃。设定没写发色/瞳色时，按世界观、种族、身份与其余设定补一次，之后不得重新随机。
    - 建完档直接用：同一次输出里先在 changes 里确立外貌，再在图片 ${naiCharPromptsOn ? 'characters[].tag' : 'tag'} 中照抄，并围绕它补服装、动作、场景；${comicOn ? '跨格出现按当格可见状态复用同一份外貌。' : '同一张图里只写一遍。'}${newCharacterNlRule}`;
   const multiCharacterBindingRule = comicOn

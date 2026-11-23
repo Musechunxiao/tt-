@@ -82,6 +82,27 @@ export interface A1111Settings {
    * 各 DiT 家族);纯 Anima QNN 包与普通 SDXL 不吃 LoRA,写了会被跳过。
    */
   loraSpec: string;
+  /**
+   * 上次读到的 LoRA 文件名清单(缓存,只在客户端用)。
+   *
+   * ⚠⚠ 为什么要缓存一份:Nightmare 的 HTTP 接口**不列 LoRA**
+   * (`/sdapi/v1/*` 只答 txt2img/sd-models/options/samplers/progress;
+   * `/models` 只回 checkpoint;`list_loras` 只存在于它给自家 agent 的工具集)。
+   * 文件本身在 `Download/Nightmare/models/_loras/`,所以清单是**用户在插件里点一次
+   * 「读取」时由宿主把目录读给他看**,不是从服务端拉。缓存下来是为了下次开面板
+   * 直接有下拉可选,不必每次重读。
+   */
+  loraNames: string[];
+  /**
+   * 用户自己补进来的 LoRA 名(与 `loraNames` 合并成下拉候选)。
+   *
+   * ⚠ 为什么需要这一项:TT 的插件沙箱**没有**读取文件系统的命令
+   * (`file_commands` 只有上传/删除/校验用户文件,`image_commands` 只有用户图库,
+   *  `sd_handle` 的 action 表里没有列目录)。所以插件端读不到
+   * `Download/Nightmare/models/_loras/`,下拉只能由「已知清单 + 用户补充」构成。
+   * 一旦宿主补上列目录的能力,这里换成自动读取即可,接口形状不用动。
+   */
+  loraExtraNames: string[];
   /** 竖屏尺寸,如 832×1216。 */
   portraitSize: string;
   /** 横屏尺寸,如 1216×832。 */
@@ -97,6 +118,37 @@ export interface A1111Settings {
   /** 上次点选的画幅套 id(如 `2x3` / `s2x3`),空串=没选过。语义同 presetId。 */
   sizeId: string;
 }
+
+/**
+ * 本次这台设备上 `Download/Nightmare/models/_loras/` 的实际内容(21 个).
+ *
+ * ⚠ 这是一份**快照**,不是服务端查询:TT 插件沙箱没有列目录的命令,读不到实时清单。
+ * 保留它的价值是「第一次打开面板就有东西可选」,而不是权威。用户装了新 LoRA 后,
+ * 用面板上的「补充名字」加进去即可(见 `loraExtraNames`)。
+ */
+export const A1111_KNOWN_LORAS: string[] = [
+  '1_fengge.safetensors',
+  'AddMicroDetails_Anima_v1.safetensors',
+  'AnimaB1-NP45iV2.safetensors',
+  'FLUX_NSFW_Fix.safetensors',
+  'KAN.safetensors',
+  'Mystic-XXX-ZIT-V7.safetensors',
+  'QingLuo IL V2.safetensors',
+  'Qwen-Image-2.1 NSFW Image EditV3.safetensors',
+  'RealisticSnapshot-Zimage-Turbov5.safetensors',
+  'TheMilkMan_AnimaB_v01.safetensors',
+  'add_detail.safetensors',
+  'blowjob 02 v2_000011500.safetensors',
+  'breastinclassBetter.safetensors',
+  'dmd2_sdxl_4step_lora.safetensors',
+  'glossy1_epoch17.safetensors',
+  'lora.safetensors',
+  'nipplediffusion-f2-klein-9b_v3.safetensors',
+  'q7-sowxianzi--v2-0116.safetensors',
+  'shirtliftv1.safetensors',
+  'xiaoshazi.safetensors',
+  'zoda_v3_anima.safetensors',
+];
 
 export function a1111Defaults(): A1111Settings {
   return {
@@ -114,6 +166,8 @@ export function a1111Defaults(): A1111Settings {
     qualityTags: '',
     negativePrompt: 'lowres, bad anatomy, worst quality, low quality',
     loraSpec: '',
+    loraNames: [...A1111_KNOWN_LORAS],
+    loraExtraNames: [],
     portraitSize: '832×1216',
     landscapeSize: '1216×832',
     presetId: '',
@@ -157,6 +211,12 @@ export function normalizeA1111(raw: unknown, d: A1111Settings): A1111Settings {
     cfg: cfgValue(r.cfg, d.cfg),
     qualityTags: text(r.qualityTags, d.qualityTags),
     loraSpec: typeof r.loraSpec === 'string' ? r.loraSpec : d.loraSpec,
+    loraNames: Array.isArray(r.loraNames)
+      ? r.loraNames.filter((n): n is string => typeof n === 'string' && !!n.trim())
+      : d.loraNames,
+    loraExtraNames: Array.isArray(r.loraExtraNames)
+      ? r.loraExtraNames.filter((n): n is string => typeof n === 'string' && !!n.trim())
+      : d.loraExtraNames,
     negativePrompt: text(r.negativePrompt, d.negativePrompt),
     portraitSize: text(r.portraitSize, d.portraitSize) || d.portraitSize,
     // 不做 id 合法性校验:套词表按族分两套,校验要先知道族,而族本身在归一之后才定。
@@ -492,6 +552,22 @@ function formatLoraWeight(weight: number): string {
 }
 
 /**
+ * LoRA 下拉候选 = 内置已知清单 + 用户补充 + 已选中的。
+ *
+ * 排序按名字小写,便于在长清单里找;去重保证同一个文件不会出现两次(内置换行、
+ * 用户又手动加了一遍是常见情况)。
+ */
+export function loraCandidates(conn: Pick<A1111Settings, 'loraNames' | 'loraExtraNames' | 'loraSpec'>): string[] {
+  const seen = new Set<string>();
+  for (const name of [...conn.loraNames, ...conn.loraExtraNames]) {
+    const trimmed = name.trim();
+    if (trimmed) seen.add(trimmed);
+  }
+  for (const entry of parseA1111Loras(conn.loraSpec)) seen.add(entry.name);
+  return [...seen].sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
+}
+
+/**
  * 把 LoRA 清单渲染成提示词标签串:`<lora:name:0.8>, <lora:other:1>`。
  *
  * ⚠ 为什么是标签而不是请求体:
@@ -551,6 +627,17 @@ export function buildA1111Payload(conn: A1111Settings, input: A1111GenInput): Re
   // ⚠ LCM 不吃任何 sigma 调度(Nightmare 里 schedulesSupported('lcm') 为 false);
   // 硬塞 Karras 会让整支采样器失配、悄悄退回模型默认,所以直接发 Automatic。
   if (scheduler) payload.scheduler = /^lcm$/i.test(sampler) ? 'Automatic' : scheduler;
+  // ⚠⚠ 只在**明确选了别的模型**时才发 override_settings。
+  //
+  // Nightmare 的 `ensureBackendFor` → `ensureBackend(want)` 会比较
+  // `launchKeyFor(graph)` 与 `BackendProcess.launchedKey`:两者不等就重载后端
+  // (模型要重新载入,Resident 的 QNN 上下文要重建)。而 A1111 的
+  // `override_settings.sd_model_checkpoint` 正是喂给这条比较的。
+  //
+  // 于是「留空 = 用服务端当前模型」不是省事,而是**唯一能复用已载后端**的写法:
+  // 发一个 override 出去,即使名字与当前模型完全相同,也会让 launchKey 参与比较,
+  // 一次多余的换模型检查就落在每个请求的路径上。用户实测酒馆比 App 内慢约 1/3,
+  // 主要就是这种每请求一次的模型归属判定 + 前端每 2s 轮询的配合开销。
   if (conn.model.trim()) {
     payload.override_settings = { sd_model_checkpoint: conn.model.trim() };
     payload.override_settings_restore_afterwards = true;
