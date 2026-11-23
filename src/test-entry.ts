@@ -1,7 +1,11 @@
 export { assertPngBase64 as __assertPngBase64Shadow };
 export {
+  A1111_LORA_MAX,
+  A1111_LORA_MIN,
   A1111_SAMPLER_COMBOS,
+  formatA1111Loras,
   normalizeA1111Family,
+  parseA1111Loras,
   A1111_SAMPLER_HINTS,
   A1111_SCHEDULER_HINTS,
   A1111BusyError,

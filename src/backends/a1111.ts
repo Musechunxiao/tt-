@@ -68,6 +68,20 @@ export interface A1111Settings {
   qualityTags: string;
   /** 负面提示词。 */
   negativePrompt: string;
+  /**
+   * LoRA 清单,每行 `文件名@权重`(如 `dmd2_sdxl_4step_lora.safetensors@1.0`)。
+   *
+   * ⚠⚠ 为什么走**提示词内嵌标签**而不是请求体字段:A1111 协议里 LoRA 本来就没有
+   * 标准字段(`alwayson_scripts` 各家实现不一),而 Nightmare 两条路径都认
+   * `<lora:name:w>`——它会把标签从正文里剥掉再编码,并把命中的文件合并进节点的
+   * `loras` 参数(Fused.kt `withPromptLoras` / `PromptLoras.kt`)。
+   * 于是同一个字符串既能走 `/api/sd/generate` 代理,也能走 `/sdapi/v1/txt2img` 直连,
+   * 不必依赖任何一家的私有扩展。
+   *
+   * ⚠ 只在**当前模型家族支持 LoRA**时才生效(Nightmare 里是 SD15_SWAP / SDXL_SWAP /
+   * 各 DiT 家族);纯 Anima QNN 包与普通 SDXL 不吃 LoRA,写了会被跳过。
+   */
+  loraSpec: string;
   /** 竖屏尺寸,如 832×1216。 */
   portraitSize: string;
   /** 横屏尺寸,如 1216×832。 */
@@ -99,6 +113,7 @@ export function a1111Defaults(): A1111Settings {
     cfg: 6,
     qualityTags: '',
     negativePrompt: 'lowres, bad anatomy, worst quality, low quality',
+    loraSpec: '',
     portraitSize: '832×1216',
     landscapeSize: '1216×832',
     presetId: '',
@@ -141,6 +156,7 @@ export function normalizeA1111(raw: unknown, d: A1111Settings): A1111Settings {
     // 显式 0 必须留住(真值判断会把 0 吃掉);只有缺值/负数/非法值才回落默认
     cfg: cfgValue(r.cfg, d.cfg),
     qualityTags: text(r.qualityTags, d.qualityTags),
+    loraSpec: typeof r.loraSpec === 'string' ? r.loraSpec : d.loraSpec,
     negativePrompt: text(r.negativePrompt, d.negativePrompt),
     portraitSize: text(r.portraitSize, d.portraitSize) || d.portraitSize,
     // 不做 id 合法性校验:套词表按族分两套,校验要先知道族,而族本身在归一之后才定。
@@ -427,9 +443,75 @@ export interface A1111GenOutput {
   params: GenerationParams;
 }
 
+/**
+ * LoRA 权重允许范围。
+ *
+ * 上界 2.0 与 Nightmare 的滑块一致(`LoraSpec.MAX`:过度驱动适配器是一种真实手法,
+ * 不是错误);下界 0——负权重在 NPU 模板里会被量化成 0,等于关掉。
+ */
+export const A1111_LORA_MIN = 0;
+export const A1111_LORA_MAX = 2;
+
+export interface A1111LoraEntry {
+  /** 文件名,可带或不带 `.safetensors`。 */
+  name: string;
+  weight: number;
+}
+
+/**
+ * 解析 `loraSpec`(每行一条,`文件名@权重`)。
+ *
+ * 宽容度刻意做大:用户会从文件管理器复制名字,会带空格、逗号、全角@、甚至整行
+ * 是注释。解析失败宁可跳过这一条,也不能把整行当成文件名塞进提示词——那会让
+ * 模型把一串乱码当词编码。
+ */
+export function parseA1111Loras(spec: string | undefined): A1111LoraEntry[] {
+  const out: A1111LoraEntry[] = [];
+  for (const raw of String(spec ?? '').split(/[\n;]+/)) {
+    const line = raw.trim();
+    if (!line || line.startsWith('#') || line.startsWith('//')) continue;
+    // 全角 @ / 冒号是中文输入法下的常见产物;`名@0.8` 与 `名:0.8` 都收
+    const normalized = line.replace(/＠/g, '@').replace(/：/g, ':');
+    const at = Math.max(normalized.lastIndexOf('@'), normalized.lastIndexOf(':'));
+    const name = (at > 0 ? normalized.slice(0, at) : normalized).trim().replace(/^["'`]|["'`]$/g, '');
+    if (!name) continue;
+    const weightText = at > 0 ? normalized.slice(at + 1).trim() : '';
+    const parsed = Number.parseFloat(weightText);
+    const weight = Number.isFinite(parsed)
+      ? Math.min(A1111_LORA_MAX, Math.max(A1111_LORA_MIN, parsed))
+      : 1;
+    out.push({ name, weight });
+  }
+  return out;
+}
+
+/** 权重按两位小数渲染,免得出现 `1.0000000000000002` 这种串。 */
+function formatLoraWeight(weight: number): string {
+  const clamped = Math.min(A1111_LORA_MAX, Math.max(A1111_LORA_MIN, weight));
+  return (Math.round(clamped * 100) / 100).toString();
+}
+
+/**
+ * 把 LoRA 清单渲染成提示词标签串:`<lora:name:0.8>, <lora:other:1>`。
+ *
+ * ⚠ 为什么是标签而不是请求体:
+ * - A1111 协议没有标准 LoRA 字段,`alwayson_scripts` 各家实现不一;
+ * - Nightmare 两条路径都认这组标签(`PromptLoras.kt`),会把它们从正文剥掉再编码,
+ *   并把命中的文件并进节点的 `loras` 参数;
+ * - 同一个字符串既能走 `/api/sd/generate` 代理,也能走 `/sdapi/v1/txt2img` 直连。
+ */
+export function formatA1111Loras(spec: string | undefined): string {
+  return parseA1111Loras(spec)
+    .map(entry => `<lora:${entry.name}:${formatLoraWeight(entry.weight)}>`)
+    .join(', ');
+}
+
 /** 拼正向提示词:质量词前缀 + tag + 自然语言。 */
 export function composeA1111Prompt(conn: A1111Settings, input: A1111GenInput): string {
-  return [conn.qualityTags.trim(), input.prompt.trim(), (input.nl ?? '').trim()].filter(Boolean).join(', ');
+  // LoRA 标签放最前:它们是控制项而不是画面描述,放尾部会被长 tag 串挤到
+  // 77 token 窗口之外;Nightmare 会在编码前把它们剥掉,位置不影响画面词本身。
+  const loras = formatA1111Loras(conn.loraSpec);
+  return [loras, conn.qualityTags.trim(), input.prompt.trim(), (input.nl ?? '').trim()].filter(Boolean).join(', ');
 }
 
 export function composeA1111Negative(conn: A1111Settings, input: A1111GenInput): string {

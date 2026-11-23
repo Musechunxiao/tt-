@@ -1,10 +1,14 @@
 <script setup lang="ts">
 import {
+  A1111_LORA_MAX,
+  A1111_LORA_MIN,
   A1111_SAMPLER_HINTS,
   A1111_SCHEDULER_HINTS,
   fetchA1111Models,
   fetchA1111Samplers,
+  formatA1111Loras,
   mergeA1111Samplers,
+  parseA1111Loras,
   testA1111Connection,
 } from '@/backends/a1111';
 import {
@@ -22,11 +26,14 @@ import {
 import Collapsible from '@/components/Collapsible.vue';
 import Icon from '@/components/Icon.vue';
 import { settings } from '@/state/settings';
-import { computed, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 
 /** 本渠道是否为当前出图渠道(drawer/设置页/页签徽标共用同一个开关)。 */
 const inUse = computed(() => settings.defaultBackend === 'webui');
 const conn = computed(() => settings.a1111);
+
+// 面板重建时从设置回填 LoRA 行(与套词/画幅同一口径:值存在设置里,不靠 ref 记住)
+onMounted(() => syncLoraRowsFromSettings());
 
 const testing = ref(false);
 const testMessage = ref('');
@@ -106,6 +113,72 @@ const promptPresets = computed(() =>
   isSdxlTag.value ? SDXL_TAG_PROMPT_PRESETS : isSdxl.value ? SDXL_PROMPT_PRESETS : ANIMA_PROMPT_PRESETS,
 );
 const sizePresets = computed(() => (isSdxlSize.value ? SDXL_SIZES : NIGHTMARE_SIZES));
+
+/* ------------------------------- LoRA ------------------------------- */
+
+/**
+ * LoRA 行编辑模型。
+ *
+ * ⚠ 不直接把文本框当唯一入口:用户要从「Lora 文件夹里有哪些文件」选,而不是凭记忆
+ * 敲文件名——敲错一个字符,Nightmare 会当它没记录(`PromptLoras.resolve` 找不到就跳过),
+ * 你只会看到一张「没加速」的图,且没有任何报错。
+ */
+interface LoraRow { name: string; weight: number }
+const loraRows = ref<LoraRow[]>([]);
+/** 只在面板里提示,不写进设置:它描述刚才那次解析的结果。 */
+const loraNote = ref('');
+
+/** 设置里的 loraSpec → 行。挂载时读一次,切族/切模型都不清空(用户设的清单要留着)。 */
+function syncLoraRowsFromSettings() {
+  loraRows.value = parseA1111Loras(settings.a1111.loraSpec);
+}
+/** 行 → 设置。只在行真的变过时调用,避免来回覆盖用户手写的格式。 */
+function commitLoraRows() {
+  settings.a1111.loraSpec = loraRows.value
+    .filter(r => r.name.trim())
+    .map(r => `${r.name.trim()}@${r.weight}`)
+    .join('\n');
+}
+function addLoraRow() {
+  loraRows.value = [...loraRows.value, { name: '', weight: 1 }];
+}
+function removeLoraRow(index: number) {
+  loraRows.value = loraRows.value.filter((_, i) => i !== index);
+  commitLoraRows();
+}
+function setLoraName(index: number, name: string) {
+  const rows = [...loraRows.value];
+  if (!rows[index]) return;
+  rows[index] = { ...rows[index], name };
+  loraRows.value = rows;
+  commitLoraRows();
+}
+function setLoraWeight(index: number, weight: number) {
+  const rows = [...loraRows.value];
+  if (!rows[index]) return;
+  const clamped = Math.min(A1111_LORA_MAX, Math.max(A1111_LORA_MIN, Number.isFinite(weight) ? weight : 1));
+  rows[index] = { ...rows[index], weight: clamped };
+  loraRows.value = rows;
+  commitLoraRows();
+}
+/** 实际会发给服务端的标签串,展示出来让用户能核对(含拼错的名字)。 */
+const loraPreview = computed(() => formatA1111Loras(settings.a1111.loraSpec));
+
+/**
+ * LoRA 文件候选。
+ *
+ * ⚠⚠ Nightmare 的 HTTP 接口**没有**列 LoRA 的路由(`list_loras` 只存在于它给自家 agent
+ * 的工具集,`/sdapi/v1/*` 只答 txt2img / sd-models / options / samplers / progress,
+ * `/models` 只回 checkpoint)。所以这里列不出「服务端装了哪些 LoRA」,只能:
+ * 1. 给一个自由输入框(用户从文件管理器抄文件名);
+ * 2. 把历史上用过的名字记下来当候选(见 `knownLoraNames`)。
+ * 不假装能读到一个我们读不到的东西。
+ */
+const knownLoraNames = computed(() => {
+  const seen = new Set<string>();
+  for (const row of loraRows.value) if (row.name.trim()) seen.add(row.name.trim());
+  return [...seen];
+});
 
 /**
  * 两个下拉的选中值**从设置里读**,不用本地 ref。
@@ -299,6 +372,50 @@ function clearTest() {
             <p v-if="modelNote" class="bbi-field-hint">{{ modelNote }}</p>
             <p class="bbi-field-hint">
               选具体模型时每次请求都会带上 checkpoint 覆盖;留空则用服务端当前模型(Nightmare 建议先在 App 里选好)。
+            </p>
+          </div>
+
+          <div class="bbi-field">
+            <div class="bbi-field-head">
+              <span class="bbi-field-label">LoRA</span>
+              <button class="bbi-btn bbi-btn-sm" type="button" @click="addLoraRow">+ 加一条</button>
+            </div>
+            <p v-if="!loraRows.length" class="bbi-field-hint">
+              没加 LoRA。加速档（如 dmd2 4step）必须在这里显式挂上——服务端的 checkpoint 里不含它。
+            </p>
+            <div v-for="(row, index) in loraRows" :key="index" class="field-row">
+              <input
+                class="bbi-input"
+                type="text"
+                :value="row.name"
+                placeholder="文件名，如 dmd2_sdxl_4step_lora.safetensors"
+                spellcheck="false"
+                :list="`bbi-lora-names-${index}`"
+                @change="setLoraName(index, ($event.target as HTMLInputElement).value)"
+              />
+              <datalist :id="`bbi-lora-names-${index}`">
+                <option v-for="n in knownLoraNames" :key="n" :value="n" />
+              </datalist>
+              <input
+                class="bbi-input bbi-input-num"
+                type="number"
+                :min="A1111_LORA_MIN"
+                :max="A1111_LORA_MAX"
+                step="0.05"
+                :value="row.weight"
+                @change="setLoraWeight(index, Number(($event.target as HTMLInputElement).value))"
+              />
+              <button class="bbi-icon-mini" type="button" title="删掉这条" @click="removeLoraRow(index)"><Icon name="close" /></button>
+            </div>
+            <p v-if="loraRows.length" class="bbi-field-hint">
+              名字要和服务端 LoRA 目录里的文件名一致（可省略 <code>.safetensors</code>）；权重 0–2，1 为原强度。
+            </p>
+            <p v-if="loraPreview" class="bbi-field-hint">
+              实际下发：<code>{{ loraPreview }}</code>
+            </p>
+            <p class="bbi-field-hint">
+              ⚠ 只有<b>吃 LoRA 的底模</b>才生效（Nightmare 里是 SD 1.5/SDXL 的 Swap 转换版与各 DiT 家族）；
+              普通 Anima QNN 包与未转换的 SDXL 会忽略它。名字拼错时服务端会静默跳过——用上面那行「实际下发」核对。
             </p>
           </div>
 

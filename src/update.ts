@@ -11,13 +11,38 @@ import releaseNotes from '../release-notes.json';
 const CURRENT_VERSION = PLUGIN_VERSION;
 const REMOTE_MANIFEST_URL = 'https://raw.githubusercontent.com/stilljy-commits/ST-BaiBai-Image/main/manifest.json';
 
+const NOTES = releaseNotes as Record<string, string[]>;
+
+/**
+ * 取当前版本的更新说明。
+ *
+ * ⚠⚠ 这里原来是 `NOTES[CURRENT_VERSION] ?? []`,于是**只要清单与代码版本对不上,
+ * 更新说明就整块空白**,面板只显示「此版本尚未提供简要说明」——用户看到的就是
+ * 「更新说明没变化」。而这种错位是构建顺序的自然产物:`__BBI_VERSION__` 来自
+ * package-manifest.json,release-notes.json 是另一份文件,两者不会自动同步。
+ *
+ * ⚠ 兜底策略:找不到精确版本时,退到**同一 a1111 主线的最后一条**并标注来源。
+ * 宁可显示一份标了「来自 vX」的说明,也不要给一屏空白——空白无法自证是缺说明
+ * 还是插件坏了。
+ */
+function currentReleaseNotes(): string[] {
+  const exact = NOTES[CURRENT_VERSION];
+  if (Array.isArray(exact) && exact.length) return exact;
+  const keys = Object.keys(NOTES);
+  const sameLine = keys.filter(k => k.startsWith(`${CURRENT_VERSION.split('+')[0]}+`));
+  const candidates = sameLine.length ? sameLine : keys;
+  const fallback = candidates.sort().at(-1);
+  if (!fallback) return [];
+  return [`（当前版本 ${CURRENT_VERSION} 没有单独条目，以下为 ${fallback} 的说明）`, ...(NOTES[fallback] ?? [])];
+}
+
 export const updateState = reactive({
   current: CURRENT_VERSION,
   latest: '',
   available: false,
   checking: false,
   updating: false,
-  currentNotes: (releaseNotes as Record<string, string[]>)[CURRENT_VERSION] ?? [],
+  currentNotes: currentReleaseNotes(),
   latestNotes: [] as string[],
 });
 
