@@ -31,6 +31,16 @@ const testMessage = ref('');
 const testOk = ref(false);
 const loadingModels = ref(false);
 const models = ref<string[]>([]);
+/** 模型名过滤框:模型多时(几十上百个)直接在下拉里翻找不到,给一个即时筛选。 */
+const modelFilter = ref('');
+/** 模型清单的实际来源口径,给「只显示一部分」这类现象一个可见的原因。 */
+const modelNote = ref('');
+/** 过滤后的模型清单;过滤词为空时就是全量。 */
+const visibleModels = computed(() => {
+  const q = modelFilter.value.trim().toLowerCase();
+  if (!q) return models.value;
+  return models.value.filter(m => m.toLowerCase().includes(q));
+});
 const samplers = ref<string[]>([]);
 /** 下拉选项:本机建议表打底,服务端清单并进来(空也能选全,拉失败不会只剩一项)。 */
 const samplerOptions = computed(() => mergeA1111Samplers(samplers.value));
@@ -56,6 +66,9 @@ async function runTest() {
       true,
       `已连通(${where})${result.models.length ? `,读到 ${result.models.length} 个模型` : ''}${result.currentModel ? `,当前:${result.currentModel}` : ''}`,
     );
+    modelNote.value = result.models.length
+      ? `共 ${result.models.length} 个。Nightmare 只把「已安装」的模型报给 A1111 接口:模型页里没下载完或缺少必需文件的不会出现在这里。`
+      : '服务端没有返回已安装模型。先在 Nightmare 的模型页装好一个,再点刷新。';
   } catch (e) {
     setResult(false, (e as Error)?.message ?? '连接失败');
   } finally {
@@ -71,6 +84,7 @@ async function loadModels() {
     const list = await fetchA1111Models(conn.value);
     models.value = list;
     samplers.value = await fetchA1111Samplers(conn.value);
+    modelNote.value = `共 ${list.length} 个。Nightmare 只把「已安装」的模型报给 A1111 接口:模型页里没下载完或缺少必需文件的不会出现在这里。`;
     setResult(true, `读到 ${list.length} 个模型`);
   } catch (e) {
     setResult(false, (e as Error)?.message ?? '读取失败');
@@ -242,19 +256,30 @@ function clearTest() {
               <span class="bbi-field-label">模型(Checkpoint)</span>
             </div>
             <div class="field-row">
-              <select class="bbi-input bbi-select" v-model="settings.a1111.model">
-                <option value="">用服务端当前模型</option>
-                <option v-for="m in models" :key="m" :value="m">{{ m }}</option>
-                <!-- 拉不到清单时保留用户已填的值,避免下拉把它吞掉 -->
-                <option
-                  v-if="settings.a1111.model && !models.includes(settings.a1111.model)"
-                  :value="settings.a1111.model"
-                >{{ settings.a1111.model }}</option>
-              </select>
+              <input
+                class="bbi-input"
+                type="text"
+                v-model="modelFilter"
+                placeholder="按名字过滤…"
+                spellcheck="false"
+              />
               <button class="bbi-btn" type="button" :disabled="loadingModels" @click="loadModels">
                 {{ loadingModels ? '读取中…' : '刷新' }}
               </button>
             </div>
+            <select class="bbi-input bbi-select" v-model="settings.a1111.model">
+              <option value="">用服务端当前模型</option>
+              <option v-for="m in visibleModels" :key="m" :value="m">{{ m }}</option>
+              <!-- 拉不到清单时保留用户已填的值,避免下拉把它吞掉 -->
+              <option
+                v-if="settings.a1111.model && !models.includes(settings.a1111.model)"
+                :value="settings.a1111.model"
+              >{{ settings.a1111.model }}</option>
+            </select>
+            <p v-if="modelFilter.trim()" class="bbi-field-hint">
+              过滤「{{ modelFilter.trim() }}」:{{ visibleModels.length }} / {{ models.length }} 个。
+            </p>
+            <p v-if="modelNote" class="bbi-field-hint">{{ modelNote }}</p>
             <p class="bbi-field-hint">
               选具体模型时每次请求都会带上 checkpoint 覆盖;留空则用服务端当前模型(Nightmare 建议先在 App 里选好)。
             </p>

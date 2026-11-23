@@ -474,17 +474,15 @@ export async function buildAutoTagMessages(
     : '“已建档”只能按【角色固定外貌库】区块中的同名条目判断：只有名字实际列在该区块中才算已建档；世界书、角色卡、柏宝书或正文里的详细设定只是建档依据，绝不等于已经在库。每个在场正式角色必须二选一：指出库中的同名条目，或在 changes 中输出 field:"new"。一次性无名角色不在这条二选一之内：他既不建档也不写 changes，不需要指出任何库条目，缺档案是正常状态而非遗漏。';
   const newCharacterRule = comicOn ? `
    - ${existingProfileRule}
-   - 新档只记录已确认固定特征，原创新档至少sex/hair/eyes，缺失时简洁决定一次；同人有可靠fandom和sex即可，不为填字段重做原作外貌与穿搭。name照抄原名，position记录首次出现P位置。
-   - 字段限fandom/sex/hair/eyes/skin/body/extra/outfit；outfit只收固定招牌着装，临时衣着、动作、道具不入档。
-   - 已有角色的永久变化写field/value与生效P位置，变化前不用新状态；locked不写changes。无新增永久变化填[]，不输出命中证明。${newCharacterNlRule}` : `
-   - **建档先于画图**：先通读目标正文，找出每个有名有姓、且【角色固定外貌库】里还没有的正式角色——只要角色卡、世界书、柏宝书或持续剧情为他给出了设定，或他是持续参与剧情的角色，首次出场就必须建档，不论他是否入选本次图片。判断依据是发给你的全部设定内容，由你自己通读判断。一次性无名路人不建。
-   - **建档资格与入画资格是两回事**：不建档只表示他不进角色库，不表示他不能入画；已建档也不表示他必须入画。先按本图的主体和核心互动取景，再为镜头内的人写外貌，不按档案状态决定取舍。无名角色若是核心互动的参与者，照常入画，不得仅因缺档案放弃画面、改选瞬间或裁掉他；仅仅在场不构成入画理由，无关在场者可以留在镜头外。
+   - 新档只记录已确认固定特征，原创新档至少 sex/hair/eyes，缺失时简洁决定一次；同人有可靠 fandom 与 sex 即可，不重做原作外貌穿搭。name 照抄原名，position 记首次出现的 P 位置。
+   - 字段限 fandom/sex/hair/eyes/skin/body/extra/outfit；outfit 只收固定招牌着装，临时衣着、动作、道具不入档。
+   - 已有角色的永久变化写 field/value 与生效 P 位置，变化前不用新状态；locked 不写 changes。无新增永久变化填 []，不输出命中证明。${newCharacterNlRule}` : `
+   - **建档与入画是两件事**：有名有姓、设定或持续剧情给定、且不在【角色固定外貌库】里的正式角色，首次出场必须建档；一次性无名路人不建。反过来，不建档不等于不能入画，已建档也不等于必须入画——先按本图主体与核心互动取景，再为镜头内的人写外貌。无名角色若是核心互动的参与者，照常入画，不得因缺档案改选瞬间或裁掉他；仅仅在场不构成入画理由。
    - ${existingProfileRule}
-   - 建档写法：{"name":"角色名","field":"new","fields":{"sex":"1girl","hair":"long black hair","eyes":"blue eyes"},"position":"P2","reason":"首次出场建档"}；position 填他首次出现的位置，仅作记录——建档在本楼全程有效，本楼任意位置的图片都可以立即使用这套外貌。
-   - 建档字段只放**长期不变的身体特征**：sex/hair/eyes/skin/body/extra 填性别、发色发型、瞳色、肤色、体型、标志特征；outfit 只填该角色**固定不换的招牌着装**；判定为同人角色的，fields 里必须写 fandom（模型可识别的英文 Danbooru 身份 tag，格式 character name (copyright name)），原创角色不写 fandom。动作、姿势、所在场景、临时状态（lying on carpet、standing、sitting、unzipped、湿身、伤势等）一律不得写进任何字段——档案会在他之后每一张图里被照抄，把姿势写进去会让他在所有画面里都保持那个姿势。
-   - 建档取值优先级：目标正文明确的当前外貌 > 柏宝书当前角色状态 > 角色卡/世界书明确人设 > 合理补全。人设明确写了颜色时必须原样转换，不得擅改；hair 与 eyes 必填，hair 至少包含发色和长度/发型，eyes 必须包含瞳色，缺任一项该条建档会被丢弃。
-   - 如果设定没写发色、发型或瞳色，根据世界观、种族、身份、性格和其余角色设定补出简洁、协调、可长期复用的颜色与发型；这是一次性建档决定，后续不得重新随机。
-   - 建完档就直接用：同一次输出里，先在 changes 里确立该角色的固定外貌，再在图片 ${naiCharPromptsOn ? 'characters[].tag' : 'tag'} 中照抄这套外貌，并围绕它补充服装、动作、场景等其余 tag；${comicOn ? '同一角色跨格出现时，各人物条目按当格可见状态复用同一份外貌。' : '同一张图里这套外貌只写一遍。'}${newCharacterNlRule}`;
+   - 写法：{"name":"角色名","field":"new","fields":{"sex":"1girl","hair":"long black hair","eyes":"blue eyes"},"position":"P2","reason":"首次出场建档"}。position 只作记录，建档在本楼全程有效，任意位置的图都能立刻用这套外貌。
+   - 字段只放**长期不变的身体特征**：sex/hair/eyes/skin/body/extra 填性别、发色发型、瞳色、肤色、体型、标志特征；outfit 只填**固定不换的招牌着装**；同人角色必须写 fandom（Danbooru 身份 tag，格式 character name (copyright name)），原创角色不写。动作、姿势、场景、临时状态（standing、sitting、unzipped、湿身、伤势等）一律不进任何字段——档案会被之后每一张图照抄，写进姿势他就会永远保持那个姿势。
+   - 取值优先级：目标正文明确的当前外貌 > 柏宝书当前状态 > 角色卡/世界书明确人设 > 合理补全。人设写明颜色时原样转换，不得擅改。hair 与 eyes 必填（hair 含发色与长度/发型，eyes 含瞳色），缺任一项该条建档会被丢弃。设定没写发色/瞳色时，按世界观、种族、身份与其余设定补一次，之后不得重新随机。
+   - 建完档直接用：同一次输出里先在 changes 里确立外貌，再在图片 ${naiCharPromptsOn ? 'characters[].tag' : 'tag'} 中照抄，并围绕它补服装、动作、场景；${comicOn ? '跨格出现按当格可见状态复用同一份外貌。' : '同一张图里只写一遍。'}${newCharacterNlRule}`;
   const multiCharacterBindingRule = comicOn
     ? environment.nai.comicV2
       ? '- 漫画页人物归属:每个人物的外貌、服装、表情、动作只写在他自己的 characters[] 条目里;布局、光影、页面级词只进 tag Base 行。跨格同一人物分别按当格可见状态各写一条,互不混装。'
@@ -497,7 +495,7 @@ export async function buildAutoTagMessages(
    ${multiCharacterBindingRule}
    临时衣着按当前P位置继承，明确换装后更新，不复述长期未变的细部；省略不可见部分不清除状态。永久变化的 position 是新状态开始生效的位置，不能提前。images为空时仍报告实际建档或永久变化，不写自检报告。` : `7. 角色状态与 changes：${newCharacterRule}
    ${libraryReferenceRule}
-   - 按正文 P 位置为每个角色维护临时服装状态：正文未明确初始穿着时可以合理决定一次；没有穿上、脱下、换装、衣物损坏或场景/时间跳跃时沿用上一状态，发生明确变化后从对应 P 位置起更新。首次确定一套临时服装时，必须冻结足以复现款式的“服装视觉指纹”：服装类别之外，再固定版型/剪裁、主色和关键部件，涉及裤袜时固定颜色与透明度；例如不能只写 school uniform, pantyhose，而应具体到 navy school blazer, white collared shirt, red ribbon, dark pleated skirt, opaque white pantyhose。只补少量关键特征，不堆无关装饰。相同状态复用同一视觉指纹；镜头外不可见的部件可以省略，但省略不等于脱掉，后续重新可见且中间没有变化时必须恢复。每张图的 ${nlOn ? 'tag 与 nl 都' : 'tag 都'}要写出当前镜头可见的关键服装特征。临时穿着不得写进固定 outfit，除非设定明确它是长期不换的招牌着装。
+   - 按 P 位置维护临时服装状态：未明确初始穿着时可决定一次；没有穿上/脱下/换装/损坏/场景跳跃就沿用上一状态，明确变化后从对应 P 位置更新。首次确定时必须冻结“服装视觉指纹”——类别之外再固定版型剪裁、主色、关键部件，裤袜连颜色与透明度一起定（不能只写 school uniform, pantyhose，要写到 navy school blazer, white collared shirt, red ribbon, dark pleated skirt, opaque white pantyhose）。相同状态复用同一指纹；镜头外不可见的部件省略不等于脱掉，重新可见且中间无变化时必须恢复。每张图的 ${nlOn ? 'tag 与 nl 都' : 'tag 都'}写出当前可见的关键服装特征。临时穿着不写进固定 outfit，除非设定明确它是招牌着装。
    ${multiCharacterBindingRule}
    - 库中已有角色发生**永久外貌变化**（染发、剪发、留疤、长大、永久变身、固定造型改变等）时，必须通过 changes 报告：{"name":"角色名","field":"hair","value":"short red hair","position":"P4","reason":"在此处染发并剪短"}；field 只能是 sex/hair/eyes/skin/body/extra/outfit/fandom。
    - 已建档角色被判定为同人、但档案里没有 fandom 的，必须补一条 changes：{"name":"角色名","field":"fandom","value":"character name (copyright name)","reason":"判定为同人，补身份 tag"}；档案已有 fandom 的直接照抄，不重复报告。
