@@ -6,6 +6,8 @@ export {
   A1111_SAMPLER_COMBOS,
   formatA1111Loras,
   loraCandidates,
+  A1111_SPEED_PRESETS,
+  speedPresetsFor,
   normalizeA1111Family,
   parseA1111Loras,
   A1111_SAMPLER_HINTS,

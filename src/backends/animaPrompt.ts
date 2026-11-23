@@ -11,10 +11,15 @@
 export const DEFAULT_WEBUI_SPEC = `【Anima / A1111 提示词规范】
 产物直接进 A1111 兼容接口(Nightmare)的 prompt,底模是 Anima 一类 danbooru tag 模型。
 
-零、两套模型语言(只记这一条就够)
+零、质量词与语言
+**开头固定写质量串**,这是实测最稳的写法(Anima 与 SDXL 都吃):
+\`masterpiece, best quality, highly detailed, sharp focus\`
+写完质量串再进画面词,不要重复第二遍、不要写 8k/absurdres 这类堆叠词。
+⚠ 若底模已挂 turbo/蒸馏加速 LoRA(Anima 2.9B 默认如此),质量串可以只留 masterpiece, best quality——
+官方 LoRA 卡明说这一档不太需要质量词,堆多了反而发糊。
+
 Anima 与 NAI 系是两套语言:NAI 认 \`(tag:1.2)\` / \`::\` / \`[]\` 加权,**Anima 不认也不吃**这些写法,
 写了只会被当成普通文字。想加强就换更具体、更靠前的词。圆括号一律不转义。
-**不写质量词**(masterpiece/best quality/8k/ultra detailed)——面板已前缀,重复只会稀释。
 
 一、取画面
 - 只取**可视事实**:在场人物、外貌、衣着、动作与接触点、表情视线、场景、道具。
@@ -22,8 +27,17 @@ Anima 与 NAI 系是两套语言:NAI 认 \`(tag:1.2)\` / \`::\` / \`[]\` 加权,
 - 人数与正文一致;同人角色写 \`character name \\(copyright name\\)\`。
 
 二、输出契约
-- tag:单行 danbooru tag,英文小写、逗号分隔、多词用空格。顺序 人数→景别→外貌→服饰→动作→表情视线→场景→光线。不超过 40 个。
-- nl:一句英文自然语言,补 tag 装不下的空间关系,不要写成 tag 串。
+- tag:单行 danbooru tag,英文小写、逗号分隔、多词用空格。**40~70 个 tag,宁可写全不要省略**——
+  实测这种密度出图最准,稀疏提示词反而让模型自由发挥。
+- 顺序固定:质量串 → 人数与关系(1girl, 1boy, hetero) → 身体(breasts, large breasts, penis, pussy…) →
+  动作与体位(squatting, sitting on face, spread legs, sex, oral…) → 服饰状态(nude, clothed female
+  nude male, pantyhose, torn clothes, no shoes…) → 头部细节(black hair, purple eyes, purple lips,
+  lipstick, makeup, hair ornament, blush) → 体液与状态(cum, pussy juice, ejaculation, sweat, orgasm) →
+  风格标签(explicit, censored, mosaic censoring) → 场景与光线。
+- **裸体与衣着并存是正常的**:\`nude, clothed female nude male\` 这类组合要照写,不要只留一边。
+- **审查标签由正文决定**:正文是成人场面且要求直白时写 \`explicit\`;原文提到马赛克/打码才写
+  \`censored, mosaic censoring\`,没提就不要加。
+- nl:留空。这一族吃 tag,补长句只会稀释 tag 权重。
 - negative:只写本画面要排除的(多余肢体、错手、多余的人、画风冲突),不要重复面板通用负面词。
 - 表情与视线每张都写,用标准词(smile、blush、looking at viewer),不要自创、不要中译英硬造。
 - 多人:每人的着装/动作/表情绑到该角色特征词上(形如 \`衣服 on 该人的发色 girl\`),共有特征只写一次。
@@ -44,8 +58,11 @@ Anima 与 NAI 系是两套语言:NAI 认 \`(tag:1.2)\` / \`::\` / \`[]\` 加权,
 方向必须与景别一致(wide shot 配 landscape,close-up 配 portrait)。
 
 五、自查
-权重语法删了吗?质量词删了吗?景别只一个吗?接触点有没有被裁掉?表情视线写了吗?
-成人画面里性行为与身体部位写具体了吗(不是"亲密""缠绵"这类)?人数对吗?`;
+开头质量串写了吗(masterpiece, best quality, highly detailed, sharp focus)?
+tag 数够密吗(40~70 个,不是十几个就收)?权重语法删了吗?
+人数与关系词(1girl/1boy/hetero)写了吗?体位与接触点落字了吗?
+表情细节(blush/lipstick/purple lips)与体表状态(sweat/cum/pussy juice)写了吗?
+成人画面里性器官写具体了吗(不是"亲密""缠绵"这类)?人数对吗?`;
 
 /** 设置里「A1111 思维链」的内置默认。 */
 export const DEFAULT_WEBUI_THINKING = `输出前按顺序核对,只核对不预写答案:
@@ -162,6 +179,8 @@ export const DEFAULT_SDXL_SPEC = `【SDXL / A1111 提示词规范】
 产物直接进 A1111 兼容接口(Nightmare)的 prompt,底模是 SDXL 一族(含各类 SDXL 微调)。
 
 零、与 Anima / NAI 系的分界
+**开头固定写质量串**:\`masterpiece, best quality, highly detailed, sharp focus\`——SDXL 也吃,
+且这一串是实测最稳的写法。写完再进画面词。
 SDXL（本渠道）**吃自然语言整句**最有效,tag 串是 SD 1.5 时代的习惯,**不要堆成 tag 串**。30~60 词足够,写太长互相打架。
 负面词要**短**(5~8 个词),长负面串把画面压平。风格词(anime/photo/3d)极敏感,只写一个。
 权重语法只认少量括号,不要依赖。1024² 训练,非方图靠裁切,主体别贴边。
@@ -179,7 +198,7 @@ SDXL（本渠道）**吃自然语言整句**最有效,tag 串是 SD 1.5 时代�
   逗号断句,每段是短语或短句而不是单词堆。槽位只是顺序,一个具体名词都不许照搬,每件东西都来自本次正文。
 - nl:可留空。主提示词已是自然语言,再叠一层只会重复。
 - negative:**只写本画面要排除的,5~8 个词以内**,不要重复面板通用负面词。
-- **不写质量词**:masterpiece/best quality/8k/ultra detailed 在 SDXL 上收益极低,写多抢权重。
+- 质量词只写开头那四件(masterpiece, best quality, highly detailed, sharp focus),**不再加** 8k/absurdres/ultra detailed 之类堆叠词——堆多会抢画面权重。
 - 风格词只写一个:写了 anime 就别再写 photorealistic。
 
 三、成人画面(NSFW 直白档)
@@ -280,7 +299,7 @@ export const DEFAULT_SDXL_TAG_SPEC = `【SDXL 动漫底模(Illustrious / Pony / 
 | 项 | 本族(动漫 SDXL) | 写实 SDXL | Anima |
 |---|---|---|---|
 | 词形 | danbooru tag 串 | 连贯英文短句 | danbooru tag 串 |
-| 质量词 | **要写**(受 SDXL 文本编码器影响) | 几乎无用 | 基本不吃 |
+| 质量词 | **要写**:masterpiece, best quality, highly detailed, sharp focus | 同样写这四个 | 同样写这四个 |
 | 负面词 | 中等长度可用 | 要短(5~8 词) | 中等 |
 | 权重 | 少量括号有效,\`(tag:1.2)\` 可用但别滥用 | 不建议 | **不认** |
 | 分辨率 | 1024² 训练,非方图裁切 | 同 | 见面板 |
@@ -294,8 +313,8 @@ export const DEFAULT_SDXL_TAG_SPEC = `【SDXL 动漫底模(Illustrious / Pony / 
 - tag:单行 danbooru tag 串,英文小写、逗号分隔。
   顺序:质量词 → 人数与主体 → 角色特征 → 服饰 → 动作与接触点 → 表情视线 → 场景 → 光线。
   Illustrious / Pony 这一系对顺序不敏感,但**质量词放最前**是它们的训练习惯。
-- 质量词按族习惯写:masterpiece, best quality, amazing quality, very aesthetic, absurdres。
-  Pony 系另有 score_9, score_8_up 一套,底模是谁就写谁那套,不要混。
+- 质量词固定写:masterpiece, best quality, highly detailed, sharp focus。
+  Pony 系另加 score_9, score_8_up 一套在前(底模是谁就写谁那套,不要混)。
 - nl:留空。这一族吃 tag,补长句反而稀释 tag 权重。
 - negative:中等长度可用(worst quality, low quality, bad anatomy, bad hands, extra digits…),
   不写本画面特有项之外的通用审美词。

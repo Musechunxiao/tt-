@@ -3,6 +3,7 @@ import {
   A1111_LORA_MAX,
   A1111_LORA_MIN,
   loraCandidates,
+  speedPresetsFor,
   A1111_SAMPLER_HINTS,
   A1111_SCHEDULER_HINTS,
   fetchA1111Models,
@@ -106,6 +107,15 @@ async function loadModels() {
 /** 当前底模族决定用哪套词、哪套尺寸、哪份规范。 */
 const family = computed(() => settings.a1111.family);
 /** 写实向 SDXL:吃连贯短句。动漫向 SDXL 与 Anima 都是 tag 串,所以不能合成一个 isSdxl 判断。 */
+/** 当前族可用的步数/CFG 预设;切换即写入 settings,不做隐藏状态。 */
+const speedPresets = computed(() => speedPresetsFor(family.value));
+function applySpeed(presetId: string) {
+  const preset = speedPresets.value.find(p => p.id === presetId);
+  if (!preset) return;
+  settings.a1111.steps = preset.steps;
+  settings.a1111.cfg = preset.cfg;
+}
+
 const isSdxl = computed(() => family.value === 'sdxl');
 const isSdxlTag = computed(() => family.value === 'sdxl_tag');
 /** 尺寸桶:两种 SDXL 共用,Anima 单独一套。 */
@@ -490,6 +500,25 @@ function clearTest() {
             </select>
             <p class="bbi-field-hint">
               采样器与调度器是两格相乘的关系(8 × 3),Nightmare 没有 schedulers 接口,清单一向由这里补齐。
+            </p>
+          </div>
+
+          <div class="bbi-field">
+            <div class="bbi-field-head">
+              <span class="bbi-field-label">速度预设</span>
+            </div>
+            <div class="field-row">
+              <select class="bbi-input bbi-select" :value="''" @change="applySpeed(($event.target as HTMLSelectElement).value); ($event.target as HTMLSelectElement).value = ''">
+                <option value="">套一个步数/CFG 组合…</option>
+                <option v-for="p in speedPresets" :key="p.id" :value="p.id">
+                  {{ p.label }}（{{ p.steps }} 步 / CFG {{ p.cfg }}）
+                </option>
+              </select>
+            </div>
+            <p class="bbi-field-hint">
+              选了就写进下面的步数与 CFG，之后可再手改。加速能力在 Anima 2.9B 上是<b>默认开着</b>的
+              （Nightmare 每次渲染自动挂 turbo LoRA）——60 多秒通常不是缺 LoRA，而是步数仍按 28 跑。
+              切到「8 步」这一档，1024² 约 95 秒降到常规量级，而 28 步 CFG 4 要 7 分钟左右。
             </p>
           </div>
 

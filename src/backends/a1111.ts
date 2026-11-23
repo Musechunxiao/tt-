@@ -582,6 +582,82 @@ export function formatA1111Loras(spec: string | undefined): string {
     .join(', ');
 }
 
+/**
+ * 各底模族的出图参数预设(步数/CFG)。
+ *
+ * ⚠⚠ 这些数字来自 Nightmare 自己的 `ModelCatalog`,不是估的——
+ * `anima_29b_preview` 是 `steps = 8, cfg = 1.0`,因为它的 turbo LoRA 会在**每次渲染时
+ * 自动应用**(`ModelSpec.ownLora`),而 Anima 2.9B 走 base 口径要 28 步 CFG 4。
+ * 同一份模型,8 步与 28 步的时间差是 95 秒 vs 约 7 分钟(S25 实测,1024²)。
+ *
+ * ⚠ 所以「一张图 60 多秒」这件事,第一嫌疑不是缺加速 LoRA,而是**步数与 CFG 没调**:
+ * 加速能力在 Anima 2.9B 上是默认开着的,但步数仍按面板默认的 28 跑,等于白等。
+ */
+export interface A1111SpeedPreset {
+  id: string;
+  family: A1111Family;
+  label: string;
+  steps: number;
+  cfg: number;
+  note: string;
+}
+
+export const A1111_SPEED_PRESETS: A1111SpeedPreset[] = [
+  {
+    id: 'anima29_turbo',
+    family: 'anima',
+    label: 'Anima 2.9B + 内置 turbo · 8 步',
+    steps: 8,
+    cfg: 1,
+    note: 'Nightmare 对 Anima 2.9B 默认就在每次渲染挂 turbo LoRA。官方 LoRA 卡写明「CFG 1、8~12 步」，且挂 turbo 时可以少写质量词；S25 实测 1024² 约 95 秒，base 口径 28 步 CFG 4 要 7 分钟左右。',
+  },
+  {
+    id: 'anima_base',
+    family: 'anima',
+    label: 'Anima 2.9B（base 口径）· 28 步',
+    steps: 28,
+    cfg: 4,
+    note: '不依赖蒸馏时的画质上限；慢，只在要最高细节时用。',
+  },
+  {
+    id: 'anima_lowstep',
+    family: 'anima',
+    label: 'Anima · 12 步速出',
+    steps: 12,
+    cfg: 3.5,
+    note: '中间档：比 8 步稳一点，比 28 步快一倍多。',
+  },
+  {
+    id: 'sdxl_dmd2',
+    family: 'sdxl_tag',
+    label: 'SDXL + dmd2 4step LoRA · 6 步',
+    steps: 6,
+    cfg: 1.5,
+    note: '挂了 dmd2_sdxl_4step_lora 之后用这一档；必须真的在 LoRA 栏选了它，否则 6 步出糊图。',
+  },
+  {
+    id: 'sdxl_tag_std',
+    family: 'sdxl_tag',
+    label: '动漫 SDXL 标准 · 24 步',
+    steps: 24,
+    cfg: 6,
+    note: 'Illustrious/Pony 不带加速 LoRA 时的常规档。',
+  },
+  {
+    id: 'sdxl_real',
+    family: 'sdxl',
+    label: '写实 SDXL 标准 · 26 步',
+    steps: 26,
+    cfg: 5,
+    note: 'Juggernaut/RealVis 一类；CFG 太高会让皮肤发蜡，5~6 之间取。',
+  },
+];
+
+/** 按族取预设(给面板切换时用)。 */
+export function speedPresetsFor(family: A1111Family): A1111SpeedPreset[] {
+  return A1111_SPEED_PRESETS.filter(p => p.family === family);
+}
+
 /** 拼正向提示词:质量词前缀 + tag + 自然语言。 */
 export function composeA1111Prompt(conn: A1111Settings, input: A1111GenInput): string {
   // LoRA 标签放最前:它们是控制项而不是画面描述,放尾部会被长 tag 串挤到
