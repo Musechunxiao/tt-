@@ -4,6 +4,8 @@ import BbiTextarea from '@/components/BbiTextarea.vue';
 import {
   DEFAULT_SDXL_JAILBREAK,
   DEFAULT_SDXL_SPEC,
+  DEFAULT_SDXL_TAG_SPEC,
+  DEFAULT_SDXL_TAG_THINKING,
   DEFAULT_SDXL_THINKING,
   DEFAULT_WEBUI_SPEC,
   DEFAULT_WEBUI_THINKING,
@@ -261,14 +263,33 @@ const TAG_PROMPT_METAS: TagPromptMeta[] = [
     builtin: DEFAULT_SDXL_THINKING,
     macros: NL_SECTION_MACROS,
   },
+  {
+    key: 'sdxlTagSpec',
+    label: '动漫 SDXL 规范（Illustrious / Pony / NoobAI）',
+    hint: '这一族吃 **danbooru tag 串 + 质量词**，不是短句——SDXL 只是架构，词形由训练数据决定。它和「SDXL 规范」（写实向，要短句）是词形相反的两份，别用反了。留空回落内置。支持 {{#nl}}…{{/nl}} / {{^nl}}…{{/nl}} 条件段。',
+    builtin: DEFAULT_SDXL_TAG_SPEC,
+    macros: NL_SECTION_MACROS,
+  },
+  {
+    key: 'sdxlTagThinking',
+    label: '动漫 SDXL 思维链',
+    hint: '与「动漫 SDXL 规范」配对：查输出是不是 tag 串而非长句、质量词是否用了该底模那一套（masterpiece 系 / Pony 的 score_9 系）、表情视线与景别、成人画面的具体 tag。留空回落内置。',
+    builtin: DEFAULT_SDXL_TAG_THINKING,
+    macros: NL_SECTION_MACROS,
+  },
 ];
 
 // 选择栏里那句「当前生效」:auto 时要说清面板选的是哪族,否则显示「跟随」等于没说。
+const FAMILY_LABEL: Record<string, string> = {
+  anima: 'Anima（danbooru tag 串）',
+  sdxl: '写实 SDXL（连贯英文短句）',
+  sdxl_tag: '动漫 SDXL（danbooru tag 串 + 质量词）',
+};
 const effectiveSpecLabel = computed(() => {
-  const panel = settings.a1111.family === 'sdxl' ? 'SDXL' : 'Anima';
+  const panel = settings.a1111.family;
   const scope = settings.autoTag.a1111SpecScope;
-  if (scope === 'auto') return `跟随底模族 → ${panel} 口径`;
-  return scope === 'sdxl' ? '已钉死 SDXL 口径' : '已钉死 Anima 口径';
+  if (scope === 'auto') return `跟随底模族 → ${FAMILY_LABEL[panel]}`;
+  return `已钉死 ${FAMILY_LABEL[scope]}`;
 });
 
 // 正在编辑的提示词;draft 是草稿,点「完成」才写回 settings(取消则丢弃)。
@@ -1005,13 +1026,17 @@ async function confirmUpdate() {
             @change="settings.autoTag.a1111SpecScope = normalizeA1111SpecScope(($event.target as HTMLSelectElement).value)"
           >
             <option value="auto">跟随渠道面板的底模族（默认）</option>
-            <option value="anima">钉死 Anima 口径</option>
-            <option value="sdxl">钉死 SDXL 口径</option>
+            <option value="anima">钉死 Anima 口径（tag 串）</option>
+            <option value="sdxl">钉死写实 SDXL 口径（短句）</option>
+            <option value="sdxl_tag">钉死动漫 SDXL 口径（tag 串 + 质量词）</option>
           </select>
           <p class="bbi-field-hint">
             只影响 A1111 渠道读哪一份破限词 / 规范 / 思维链，**不影响出图参数**（尺寸桶、采样器仍在渠道面板按底模族给）。
             <br />留「跟随」时切底模即切口径；钉死某一族适合：服务端挂着 SDXL 底模但想沿用 Anima 那套词，
             或者想用同一条对话在两种口径下对比效果，不必来回改面板。
+            <br /><b>写实 SDXL 与动漫 SDXL 要分开选</b>：写实向（Juggernaut / RealVis / CyberRealistic）是
+            caption 训练的，吃连贯英文短句；动漫向（Illustrious / Pony / NoobAI / Animagine）是 danbooru tag
+            训练的，吃 tag 串 + 质量词。这两族词形相反，选错会直接掉画质。
             <br />当前生效：<b>{{ effectiveSpecLabel }}</b>
           </p>
         </div>

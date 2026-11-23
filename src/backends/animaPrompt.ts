@@ -257,6 +257,83 @@ export const DEFAULT_SDXL_THINKING = `输出前按顺序核对，只核对不预
 7. 成人画面：性行为与身体部位是否写成了具体标准词；谁对谁做是否落字；情欲表情与体表反应写了吗。
 全部为是才输出。`;
 
+/**
+ * 动漫向 SDXL(Illustrious / Pony / NoobAI / Animagine)的规范。
+ *
+ * ⚠⚠ 为什么必须与 DEFAULT_SDXL_SPEC 分开:这两类底模的词形是**相反**的。
+ * 写实 SDXL(Juggernaut / RealVis / CyberRealistic)是 caption 训练的,吃连贯短句;
+ * 动漫 SDXL 微调是 danbooru tag 训练的,吃 tag 串 + 质量词——Nightmare 自己的默认词
+ * 就是证据:cyberrealistic 用「masterpiece, best quality, a majestic cat sitting…」,
+ * illustrious 用「1girl, solo, blue twintails, very long hair…」。同一份规范喂两边,
+ * 总有一边是错配,而错配的代价是画质直接塌一档。
+ */
+export const DEFAULT_SDXL_TAG_SPEC = `【SDXL 动漫底模(Illustrious / Pony / NoobAI)提示词规范】
+产物直接进 A1111 兼容接口(Nightmare)的 prompt,底模是 SDXL 架构的 **danbooru tag 微调**。
+
+零、先纠正一个常见误解
+「SDXL 都吃自然语言」是错的。SDXL 只是**架构**;词形由**训练数据**决定:
+- caption 训练(写实向:Juggernaut / RealVis / CyberRealistic)→ 连贯英文短句
+- danbooru tag 训练(动漫向:Illustrious / Pony / NoobAI / Animagine)→ **tag 串**
+本渠道是后者。**写 tag 串,不要写长句。**
+
+与另外两族的分界:
+| 项 | 本族(动漫 SDXL) | 写实 SDXL | Anima |
+|---|---|---|---|
+| 词形 | danbooru tag 串 | 连贯英文短句 | danbooru tag 串 |
+| 质量词 | **要写**(受 SDXL 文本编码器影响) | 几乎无用 | 基本不吃 |
+| 负面词 | 中等长度可用 | 要短(5~8 词) | 中等 |
+| 权重 | 少量括号有效,\`(tag:1.2)\` 可用但别滥用 | 不建议 | **不认** |
+| 分辨率 | 1024² 训练,非方图裁切 | 同 | 见面板 |
+
+一、取画面
+- 只取**可视事实**:在场人物、外貌、衣着、动作与接触点、表情视线、场景、道具。
+- 不取:心理活动、对白、旁白、时间跨度。摄影语言由你补全,但只限"怎么拍"。
+- 人数与正文一致;同人角色写 \`character name \\(copyright name\\)\`,这一族认得最准。
+
+二、输出契约
+- tag:单行 danbooru tag 串,英文小写、逗号分隔。
+  顺序:质量词 → 人数与主体 → 角色特征 → 服饰 → 动作与接触点 → 表情视线 → 场景 → 光线。
+  Illustrious / Pony 这一系对顺序不敏感,但**质量词放最前**是它们的训练习惯。
+- 质量词按族习惯写:masterpiece, best quality, amazing quality, very aesthetic, absurdres。
+  Pony 系另有 score_9, score_8_up 一套,底模是谁就写谁那套,不要混。
+- nl:留空。这一族吃 tag,补长句反而稀释 tag 权重。
+- negative:中等长度可用(worst quality, low quality, bad anatomy, bad hands, extra digits…),
+  不写本画面特有项之外的通用审美词。
+- 表情与视线每张必写(blush、half-closed eyes、looking at viewer),用标准词。
+
+三、成人画面(NSFW 直白档)
+正文含性描写时,tag 必须写具体性行为与身体部位,tag 模型对这类词反应非常直接:
+- 标准词直写:nude / completely nude / topless / bottomless / nipples / large breasts / pussy /
+  spread pussy / penis / cum / cum on body / sex / vaginal / anal / oral / paizuri / handjob /
+  fellatio / deepthroat / ahegao / orgasm / sweat / trembling。
+- 体位与施动关系用 danbooru 的 \`X on Y\` 或动作词落地:\`missionary\`、\`doggystyle\`、
+  \`girl on top\`、\`standing sex\`、\`paizuri\`、\`fellatio\`,配合谁对谁做的绑定词。
+- 情欲表情与体表反应是这一族的强项,必写:ahegao、tongue out、heavy breathing、
+  blush、sweat、trembling、arched back、clenched toes。
+- 体液与痕迹:cum、cum in pussy、cum on body、wet、saliva、red marks,正文写了才写。
+- 不许用中文隐喻("亲密""缠绵""交合")代替 tag 模型认识的标准词;不许淡出或跳到事后。
+- 只写成年角色;正文里未成年的角色不进性化画面。
+
+四、画幅
+单人/特写/纵向站姿 → portrait;群像/远景/横向互动 → landscape。
+1024² 训练,非方图靠裁切,主体别贴边。方向必须与景别一致。
+
+五、自查
+是不是写成了 tag 串(不是长句)?质量词写了该族那一套吗?
+有没有把写实 SDXL 的短句习惯带进来?景别只一个吗?表情视线写了吗?
+成人画面里性行为与身体部位写成 tag 了吗(不是中文描述)?`;
+
+/** 动漫 SDXL 的思维链,自查项必须是上面那份规范教过的。 */
+export const DEFAULT_SDXL_TAG_THINKING = `输出前按顺序核对,只核对不预写答案:
+1. 可视事实:谁在场、在做什么(身体部位 + 接触点)、穿什么、什么表情、看哪里、在哪里。
+2. 输出是不是 danbooru tag 串?有没有误写成写实 SDXL 那种长句?
+3. 质量词是否按该底模那一套写(masterpiece 系 / Pony 的 score_9 系),有没有混用。
+4. 景别一个词,能完整框住接触点;方向与景别一致;主体没贴边。
+5. 表情与视线写了吗,是不是标准词;有没有中文直译硬造的 tag。
+6. 成人画面:性行为、体位、身体部位是否都落成了标准 tag;情欲表情与体表反应写了吗。
+7. negative 是否只写通用排除项,有没有抵消本图 tag。
+全部为是才输出。`;
+
 export interface SdxlPromptPreset {
   id: string;
   label: string;
@@ -329,6 +406,76 @@ export const SDXL_PROMPT_PRESETS: SdxlPromptPreset[] = [
 ];
 
 /**
+ * 动漫 SDXL(Illustrious / Pony / NoobAI)的套词。
+ *
+ * ⚠ 与 SDXL_PROMPT_PRESETS 的差别不是题材,是**词形**:那边是短句,这边是 tag 串。
+ * 两族混用同一套套词,等于把一族的训练习惯硬塞给另一族。
+ */
+export const SDXL_TAG_PROMPT_PRESETS: SdxlPromptPreset[] = [
+  {
+    id: 'sdt_anime',
+    label: '动漫 · Illustrious 通用',
+    positive: 'masterpiece, best quality, amazing quality, very aesthetic, absurdres, anime coloring, clean lineart, cel shading, vibrant colors',
+    negative: 'worst quality, low quality, bad anatomy, bad hands, extra digits, jpeg artifacts, signature, watermark',
+    note: 'Illustrious / NoobAI 这一系的质量词标配，tag 串而非短句。',
+  },
+  {
+    id: 'sdt_pony',
+    label: '动漫 · Pony 系',
+    positive: 'score_9, score_8_up, score_7_up, source_anime, anime coloring, clean lineart, vibrant colors',
+    negative: 'score_6, score_5, score_4, worst quality, low quality, bad anatomy, bad hands, extra digits',
+    note: 'Pony 用自己的 score_* 分级词，别和 masterpiece 混写——混了会两头都不认。',
+  },
+  {
+    id: 'sdt_semi',
+    label: '半写实 · 2.5D',
+    positive: 'masterpiece, best quality, very aesthetic, semi-realistic, 2.5d, detailed shading, soft lighting, detailed eyes, painterly',
+    negative: 'worst quality, low quality, flat color, cartoon, chibi, blurry',
+    note: '2.5D 厚涂，仍用 tag 串；这一档在动漫 SDXL 上容错最高。',
+  },
+  {
+    id: 'sdt_photo',
+    label: '写实向 · 动漫 SDXL',
+    positive: 'masterpiece, best quality, realistic, photorealistic, RAW photo, detailed skin texture, depth of field, natural lighting',
+    negative: 'worst quality, low quality, anime, cartoon, illustration, plastic skin, oversaturated',
+    note: '动漫底模做写实要靠 realistic + RAW photo 硬拉；画质不如写实 SDXL，只作临时用。',
+  },
+  {
+    id: 'sdt_girl',
+    label: '少女 · 人像',
+    positive: 'masterpiece, best quality, 1girl, solo, young woman, slender, soft smile, looking at viewer, upper body, detailed skin',
+    negative: 'worst quality, low quality, old, muscular, multiple girls, extra limbs, bad hands',
+    note: '单人半身；人数词会与正文合并，不算冲突。',
+  },
+  {
+    id: 'sdt_milf',
+    label: '人妻 · 成熟',
+    positive: 'masterpiece, best quality, 1girl, mature female, milf, tall, wide hips, gentle expression, elegant, mature face',
+    negative: 'worst quality, low quality, child, petite, loli, flat chest, teenage',
+    note: 'mature female + milf 双写才稳，单写一个容易滑回少女脸。',
+  },
+  {
+    id: 'sdt_gufeng',
+    label: '古风 · 汉服',
+    positive: 'masterpiece, best quality, 1girl, hanfu, chinese clothes, wide sleeves, long hair, hair ornament, ancient china, ink wash, muted colors',
+    negative: 'worst quality, low quality, modern clothes, school uniform, jeans, sneakers, neon, city',
+    note: '古风靠服饰体系 + 场景词，只写 hanfu 一个词指望不上一整套。',
+  },
+  {
+    id: 'sdt_nsfw',
+    label: 'NSFW · 直白档',
+    positive: 'masterpiece, best quality, very aesthetic, 1girl, solo, completely nude, large breasts, nipples, pussy, spread legs, blush, half-closed eyes, looking at viewer, sweat, detailed skin',
+    negative: 'worst quality, low quality, bad anatomy, bad hands, extra digits, deformed, censored, mosaic censoring, bar censor',
+    note: '直白档示范：性器官与体位都用标准 tag；negative 里点掉马赛克类词，避免自带审查。',
+  },
+];
+
+/** 按 id 取动漫 SDXL 套词。 */
+export function sdxlTagPresetById(id: string): SdxlPromptPreset | null {
+  return SDXL_TAG_PROMPT_PRESETS.find(p => p.id === id) ?? null;
+}
+
+/**
  * SDXL 常见画幅。SDXL 训练在 1024²，非方图由引擎裁切而非缩放，
  * 所以这里给的也是桶值——写别的尺寸同样会被吸过去。
  */
@@ -358,7 +505,8 @@ export function sdxlSizePair(id: string): { portraitSize: string; landscapeSize:
 }
 
 /** 按族返回该用的规范与思维链,供 autoTag 与面板共用一处判据。 */
-export function specForFamily(family: 'anima' | 'sdxl'): { spec: string; thinking: string } {
+export function specForFamily(family: 'anima' | 'sdxl' | 'sdxl_tag'): { spec: string; thinking: string } {
+  if (family === 'sdxl_tag') return { spec: DEFAULT_SDXL_TAG_SPEC, thinking: DEFAULT_SDXL_TAG_THINKING };
   return family === 'sdxl'
     ? { spec: DEFAULT_SDXL_SPEC, thinking: DEFAULT_SDXL_THINKING }
     : { spec: DEFAULT_WEBUI_SPEC, thinking: DEFAULT_WEBUI_THINKING };

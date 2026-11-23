@@ -3,7 +3,7 @@ import { COMIC_VISUAL_RULES, NAI_INTERACTION_RULE } from '@/comic/rules';
 import { templateSupportsNegative } from '@/backends/comfyTemplates';
 import { getWorkflowPlaceholders } from '@/backends/comfyui';
 import { naiSupportsCharacterPrompts } from '@/backends/nai';
-import { DEFAULT_SDXL_JAILBREAK, DEFAULT_SDXL_SPEC, DEFAULT_SDXL_THINKING, DEFAULT_WEBUI_SPEC, DEFAULT_WEBUI_THINKING } from '@/backends/animaPrompt';
+import { DEFAULT_SDXL_JAILBREAK, DEFAULT_SDXL_SPEC, DEFAULT_SDXL_TAG_SPEC, DEFAULT_SDXL_TAG_THINKING, DEFAULT_SDXL_THINKING, DEFAULT_WEBUI_SPEC, DEFAULT_WEBUI_THINKING } from '@/backends/animaPrompt';
 import { normalizeA1111Family, type A1111Family } from '@/backends/a1111';
 import type { AutoTagSpecScope } from '@/state/settings';
 import type { Orientation } from '@/backends/size';
@@ -180,9 +180,19 @@ function backendPromptSpec(options: AutoTagSettings, nlOn: boolean, naiCharPromp
     // A1111 / Nightmare:两族词形要求不同,各有**独立的**编辑槽(webuiSpec / sdxlSpec)。
     // 分槽而不是共用一份,是因为两族的输出契约互斥:共用时改了一份就等于改了两族,
     // 想对比口径只能靠来回覆盖。族由 environment.specFamily 决定(见 effectiveA1111SpecFamily)。
-    const isSdxl = environment.specFamily === 'sdxl';
-    const custom = (isSdxl ? options.prompts?.sdxlSpec : options.prompts?.webuiSpec ?? '').trim();
-    const fallback = isSdxl ? DEFAULT_SDXL_SPEC : DEFAULT_WEBUI_SPEC;
+    // 三族三份规范,不是两族:动漫向 SDXL(Illustrious/Pony/NoobAI)吃 tag 串,
+    // 写实向 SDXL 吃短句——这两个词形是相反的,共用一份必有一族错配。
+    const fam = environment.specFamily;
+    const custom = (fam === 'sdxl_tag'
+      ? options.prompts?.sdxlTagSpec
+      : fam === 'sdxl'
+        ? options.prompts?.sdxlSpec
+        : options.prompts?.webuiSpec ?? '').trim();
+    const fallback = fam === 'sdxl_tag'
+      ? DEFAULT_SDXL_TAG_SPEC
+      : fam === 'sdxl'
+        ? DEFAULT_SDXL_SPEC
+        : DEFAULT_WEBUI_SPEC;
     const template = expandNlSections(custom || fallback, nlOn);
     return template.replace(/\n{3,}/g, '\n\n').trim();
   }
@@ -223,9 +233,17 @@ function backendThinkingPrompt(options: AutoTagSettings, nlOn: boolean, naiCharP
   if (environment.backend === 'webui') {
     // 与上面那份规范配对:自查项必须是**同一族**规范教过的。
     // Anima 查权重语法混入,SDXL 查负面词长度与是否写成了短句 —— 互换会问规范没教的东西。
-    const isSdxl = environment.specFamily === 'sdxl';
-    const custom = (isSdxl ? options.prompts?.sdxlThinking : options.prompts?.webuiThinking ?? '').trim();
-    const fallback = isSdxl ? DEFAULT_SDXL_THINKING : DEFAULT_WEBUI_THINKING;
+    const fam = environment.specFamily;
+    const custom = (fam === 'sdxl_tag'
+      ? options.prompts?.sdxlTagThinking
+      : fam === 'sdxl'
+        ? options.prompts?.sdxlThinking
+        : options.prompts?.webuiThinking ?? '').trim();
+    const fallback = fam === 'sdxl_tag'
+      ? DEFAULT_SDXL_TAG_THINKING
+      : fam === 'sdxl'
+        ? DEFAULT_SDXL_THINKING
+        : DEFAULT_WEBUI_THINKING;
     return expandNlSections(custom || fallback, nlOn);
   }
   return expandNlSections((options.prompts?.comfyThinking ?? '').trim() || DEFAULT_COMFY_THINKING, nlOn);
@@ -242,7 +260,9 @@ function backendThinkingPrompt(options: AutoTagSettings, nlOn: boolean, naiCharP
  */
 export function resolveJailbreak(options: AutoTagSettings, environment: AutoTagEnvironment): string {
   const generic = (options.prompts?.jailbreak ?? '').trim();
-  if (environment.backend === 'webui' && environment.specFamily === 'sdxl') {
+  if (environment.backend === 'webui' && (environment.specFamily === 'sdxl' || environment.specFamily === 'sdxl_tag')) {
+    // 动漫 SDXL 与写实 SDXL 共用同一份破限词:它讲的是材料处理 + 输出纪律,
+    // 词形差异由后端规范那一段负责(规范才是词形唯一的判据处)。
     const own = (options.prompts?.sdxlJailbreak ?? '').trim();
     return own || generic || DEFAULT_SDXL_JAILBREAK;
   }

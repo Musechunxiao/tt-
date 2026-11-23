@@ -25,17 +25,27 @@ export function normalizeA1111Mode(value: unknown): A1111Mode {
 
 /** 未知值一律按 anima(Nightmare 的默认底子),免得老配置掉到 SDXL 口径上写出不匹配的词。 */
 export function normalizeA1111Family(value: unknown): A1111Family {
-  return value === 'sdxl' ? 'sdxl' : 'anima';
+  if (value === 'sdxl') return 'sdxl';
+  if (value === 'sdxl_tag') return 'sdxl_tag';
+  return 'anima';
 }
 
 /**
  * 服务端跑的是哪一族模型。只影响**提示词规范与套词**,不影响请求体
  * (A1111 协议里两者同构,差别全在词怎么写)。
  *
+ * ⚠ 三族而不是两族:SDXL 这一档必须再劈开。
+ * - `sdxl`   = 写实向 SDXL(Juggernaut / RealVis / CyberRealistic):吃连贯英文短句。
+ * - `sdxl_tag` = 动漫向 SDXL 微调(Illustrious / Pony / NoobAI / Animagine):吃
+ *   **danbooru tag 串 + 质量词**,与 Anima 同源的词形,只是换成了 SDXL 的文本编码器。
+ *   Nightmare 自己的 `P_ILLUSTRIOUS` 就是纯 tag 串(`1girl, solo, blue twintails…`),
+ *   而 `P_CYBERREALISTIC` 才是「质量词 + 一句自然语言」——它自家数据就把这条分界写死了。
+ *   把动漫 SDXL 当写实 SDXL 喂短句,是这批底模最容易踩、也最伤画质的一处错配。
+ *
  * ⚠ 为什么必须用户选而不是自动探测:`/sdapi/v1/sd-models` 只回 id 与标题,
  * 没有 family 字段,靠名字猜(SDXL 常带 xl)会误判动漫微调。让用户选一次更可靠。
  */
-export type A1111Family = 'anima' | 'sdxl';
+export type A1111Family = 'anima' | 'sdxl' | 'sdxl_tag';
 
 export interface A1111Settings {
   /** 服务地址,如 http://127.0.0.1:8820 */
