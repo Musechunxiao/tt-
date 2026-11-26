@@ -131,6 +131,51 @@ export function looksLikeImageModel(id: string): boolean {
   return OPENAI_IMAGE_HINTS.some(h => s.includes(h));
 }
 
+/**
+ * 模型条目：带上服务端自报的类型。
+ *
+ * ⚠⚠ 为什么不能只靠名字筛：端脑云（Cephalon）的 /models 把图像模型标成
+ * `model_type: "picture"`，而 `NanoBanana2` 这种 id 里**一个图像关键字都没有**——
+ * 纯名字过滤会把它整条丢掉。有结构化字段就必须优先用结构化字段。
+ */
+export interface OpenAIModelEntry {
+  id: string;
+  /** 服务端自报的类型；常见取值 language / picture / image / video / reader / search。 */
+  type: string;
+  /** 少数网关用 mode 表达用途（chat / image / embedding）。 */
+  mode: string;
+}
+
+/** 服务端把图像模型标成这些类型时直接认。 */
+const IMAGE_TYPES = new Set(['picture', 'image', 'images']);
+
+/** 抽模型条目；服务端没给类型时留空串，交给名字关键字兜底。 */
+export function extractModelEntries(data: unknown): OpenAIModelEntry[] {
+  const out: OpenAIModelEntry[] = [];
+  const push = (v: unknown) => {
+    if (typeof v === 'string' && v.trim()) {
+      out.push({ id: v.trim(), type: '', mode: '' });
+      return;
+    }
+    if (!v || typeof v !== 'object') return;
+    const o = v as Record<string, unknown>;
+    const id = o.id ?? o.name;
+    if (typeof id !== 'string' || !id.trim()) return;
+    const type = typeof o.model_type === 'string' ? o.model_type : typeof o.type === 'string' ? o.type : '';
+    const mode = typeof o.mode === 'string' ? o.mode : '';
+    out.push({ id: id.trim(), type: type.toLowerCase(), mode: mode.toLowerCase() });
+  };
+  if (Array.isArray(data)) data.forEach(push);
+  else if (data && typeof data === 'object') {
+    const o = data as Record<string, unknown>;
+    if (Array.isArray(o.data)) o.data.forEach(push);
+    else if (Array.isArray(o.models)) o.models.forEach(push);
+  }
+  // 去重：同 id 只留第一条
+  const seen = new Set<string>();
+  return out.filter(e => (seen.has(e.id) ? false : (seen.add(e.id), true)));
+}
+
 /** 从 /models 的返回体里抽 id 列表（兼容 data[] / 裸数组 / models[]）。 */
 export function extractModelIds(data: unknown): string[] {
   const out: string[] = [];
@@ -150,10 +195,26 @@ export function extractModelIds(data: unknown): string[] {
   return [...new Set(out)];
 }
 
-/** 过滤出可用的图像模型；showAll 时不过滤。 */
-export function filterImageModels(ids: string[], showAll: boolean): string[] {
-  const list = showAll ? ids : ids.filter(looksLikeImageModel);
-  return [...list].sort((a, b) => a.localeCompare(b));
+/**
+ * 过滤出可用的图像模型；showAll 时不过滤。
+ *
+ * 判定顺序：**服务端自报的 model_type / mode 优先**，没有再退回名字关键字。
+ * 这样 `NanoBanana2`（type=picture、名字无关键字）不会被误杀，
+ * 而 `qwen-image-2.1-turbo` 两条判据都命中。
+ */
+export function filterImageModels(entries: (string | OpenAIModelEntry)[], showAll: boolean): string[] {
+  const list = showAll
+    ? entries
+    : entries.filter(e => {
+        if (typeof e === 'string') return looksLikeImageModel(e);
+        if (IMAGE_TYPES.has(e.type)) return true;
+        if (e.mode === 'image') return true;
+        // 服务端给了明确的非图像类型（language / video / reader / search）就别再按名字猜
+        if (e.type) return false;
+        return looksLikeImageModel(e.id);
+      });
+  const ids = list.map(e => (typeof e === 'string' ? e : e.id));
+  return [...new Set(ids)].sort((a, b) => a.localeCompare(b));
 }
 
 function authHeader(conn: Pick<OpenAISettings, 'apiKey'>): Record<string, string> {
@@ -216,27 +277,84 @@ export async function fetchOpenAIModels(
   if (!base) throw new Error('还没填 baseURL');
   if (!conn.apiKey.trim()) throw new Error('还没填 API Key');
 
-  const response = await fetch(`${base}/models`, {
-    headers: { Accept: 'application/json', ...authHeader(conn) },
-    signal,
-  });
-  if (!response.ok) throw await readError(response, '读取模型列表');
-  const raw = await response.text();
-  let data: unknown;
-  try {
-    data = JSON.parse(raw);
-  } catch {
-    throw new Error('模型列表不是合法 JSON');
+  // ⚠ URL 写错时的表现是「Failed to fetch」而不是 404：请求打到 nginx 的 404 或 403 页，
+  // 那一页通常**不带 CORS 头**，浏览器于是把它报成网络错误。用户会以为是自己密钥错了。
+  // 所以这里按候选路径逐个试，并把网络错误翻译成能照着改的话。
+  const candidates = modelUrlCandidates(base);
+  const failures: string[] = [];
+  let lastNetworkError = '';
+
+  for (const url of candidates) {
+    let response: Response;
+    try {
+      response = await fetch(url, {
+        headers: { Accept: 'application/json', ...authHeader(conn) },
+        signal,
+      });
+    } catch (error) {
+      // TypeError 基本就是 CORS / DNS / 明文被拦
+      lastNetworkError = (error as Error).message || 'network error';
+      failures.push(`${url} → ${lastNetworkError}`);
+      continue;
+    }
+    if (response.status === 404 || response.status === 405) {
+      failures.push(`${url} → HTTP ${response.status}（路径不存在）`);
+      continue;
+    }
+    if (!response.ok) {
+      const err = await readError(response, '读取模型列表');
+      (err as Error & { status?: number }).status = response.status;
+      // 鉴权错误与限流与路径无关，换路径也没用，直接抛
+      if (response.status === 401 || response.status === 403 || response.status === 429) throw err;
+      failures.push(`${url} → ${err.message}`);
+      continue;
+    }
+    const raw = await response.text();
+    let data: unknown;
+    try {
+      data = JSON.parse(raw);
+    } catch {
+      failures.push(`${url} → 返回的不是合法 JSON`);
+      continue;
+    }
+    const entries = extractModelEntries(data);
+    if (!entries.length) {
+      failures.push(`${url} → 没有返回任何模型`);
+      continue;
+    }
+    const models = filterImageModels(entries, conn.showAllModels);
+    if (!models.length) {
+      // 不当作彻底失败：把全部模型交出去，面板上有「显示全部模型」兜底
+      throw new Error(
+        `服务端返回 ${entries.length} 个模型，但没有识别出图像模型。` +
+          `打开「显示全部模型」可手动选；也可以在下方直接手填模型名。`,
+      );
+    }
+    return models;
   }
-  const ids = extractModelIds(data);
-  if (!ids.length) throw new Error('服务端没有返回任何模型');
-  const models = filterImageModels(ids, conn.showAllModels);
-  if (!models.length) {
+
+  if (lastNetworkError && failures.length === candidates.length) {
     throw new Error(
-      `服务端返回 ${ids.length} 个模型，但没有识别出图像模型；打开「显示全部模型」可手动选`,
+      `无法连接（${lastNetworkError}）。这通常不是 Key 的问题：` +
+        `① 地址要填到版本段，端脑云是 https://cephalon.cloud/user-center/v1（不是 /user-center）；` +
+        `② 若填的是 http:// 明文地址，App 内会被拦。试过的地址：${failures.join('；')}`,
     );
   }
-  return models;
+  throw new Error(`读取模型列表失败：${failures.join('；')}`);
+}
+
+/**
+ * 候选模型清单地址。
+ *
+ * 用户填 baseURL 时最常见的两种偏差：多写/少写版本段。两次尝试即可覆盖，
+ * 又不会因为乱试把请求打到不相干的服务上。
+ */
+export function modelUrlCandidates(base: string): string[] {
+  const b = base.replace(/\/+$/, '');
+  const out = [`${b}/models`];
+  // 已经以 /v1 结尾就不再补；否则补一次 /v1
+  if (!/\/v\d+$/i.test(b)) out.push(`${b}/v1/models`);
+  return out;
 }
 
 export interface OpenAIGenInput {

@@ -17,6 +17,16 @@ const ok = ref(false);
 const models = ref<string[]>([]);
 /** 模型很多(几百个)时用筛选框,和 A1111 面板同一套做法。 */
 const modelFilter = ref('');
+/** 手动填模型名：/models 拿不到、或服务端把图像模型的类型标得莫名其妙时，这条路必须留着。 */
+const manualModel = ref('');
+function useManualModel() {
+  const m = manualModel.value.trim();
+  if (!m) return;
+  conn.value.model = m;
+  if (!models.value.includes(m)) models.value = [m, ...models.value];
+  message.value = `已用手填模型 ${m}`;
+  ok.value = true;
+}
 const visibleModels = computed(() => {
   const q = modelFilter.value.trim().toLowerCase();
   if (!q) return models.value;
@@ -140,6 +150,22 @@ const looksTexty = computed(() => {
             <input type="checkbox" v-model="conn.showAllModels" @change="clearResult" />
             <span>显示全部模型(不过滤)</span>
           </label>
+
+          <div class="field-row">
+            <input
+              class="bbi-input"
+              type="text"
+              v-model="manualModel"
+              placeholder="或直接手填模型名,如 qwen-image-2.1-turbo"
+              spellcheck="false"
+              @keyup.enter="useManualModel()"
+            />
+            <button type="button" class="bbi-btn" @click="useManualModel()">用这个</button>
+          </div>
+          <p class="bbi-field-hint">
+            拉不到清单时走这条。服务端可能不给图像模型打 image 类型——有的把它标成 <code>picture</code>,
+            有的名字里根本没有图像关键字。
+          </p>
           <p v-if="looksTexty" class="bbi-field-hint">
             当前模型名不像图像模型。名字过滤不保证能真出图——如果报错,换一个带 image 的试试。
           </p>
