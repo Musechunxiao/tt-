@@ -28,6 +28,7 @@ import { comfySimpleParams, composeNegative, composePositive, validateSimpleConf
 import { generateComfyImage, randomSeed, type ComfyImageResult } from '@/backends/comfyui';
 import { composeA1111Negative, composeA1111Prompt, generateA1111Image, type A1111GenInput, type A1111Settings } from '@/backends/a1111';
 import { generateNaiImage, naiRandomSeed, naiSupportsCharacterPrompts } from '@/backends/nai';
+import { composeOpenAIPrompt, generateOpenAIImage, openaiPlainHttpProblem, type OpenAISettings } from '@/backends/openai';
 import { effectiveOrientation, parseSize, pickSize, type Orientation } from '@/backends/size';
 import { acquireNaiSlot } from '@/floor/genQueue';
 import type { GenerationMeta } from '@/generationMeta';
@@ -141,6 +142,23 @@ export function backendStatus(): BackendStatus {
     return { ...base, configured: true, reason: '' };
   }
 
+  if (backend === 'openai') {
+    const conn = settings.openai;
+    const base = { backend, model: conn.model.trim() || '未选模型', supportsCharacters: false };
+    if (!conn.baseURL.trim()) {
+      return { ...base, configured: false, reason: '未填写 API 地址(baseURL)' };
+    }
+    if (!conn.apiKey.trim()) {
+      return { ...base, configured: false, reason: '未填写 API Key' };
+    }
+    if (!conn.model.trim()) {
+      return { ...base, configured: false, reason: '还没选模型:先在渠道页点「拉取模型」' };
+    }
+    const plain = openaiPlainHttpProblem(conn);
+    if (plain) return { ...base, configured: false, reason: plain };
+    return { ...base, configured: true, reason: '' };
+  }
+
   // webui = A1111 / Nightmare(/sdapi/v1)。auth 允许为空(A1111 可以不鉴权),
   // 真缺令牌时服务端会回 401,错误信息比在这里猜更准。
   {
@@ -180,11 +198,12 @@ export interface GenerationSnapshot {
   nai: ReturnType<typeof effectiveNai>;
   comfy: ReturnType<typeof effectiveComfyConn>;
   a1111: A1111Settings;
+  openai: OpenAISettings;
   orientation: ReturnType<typeof activeOrientationLock>;
   status: BackendStatus;
 }
 export function captureGenerationSnapshot(): GenerationSnapshot {
-  return { backend: settings.defaultBackend, nai: JSON.parse(JSON.stringify(effectiveNai())), comfy: JSON.parse(JSON.stringify(effectiveComfyConn())), a1111: JSON.parse(JSON.stringify(settings.a1111)) as A1111Settings, orientation: activeOrientationLock(), status: backendStatus() };
+  return { backend: settings.defaultBackend, nai: JSON.parse(JSON.stringify(effectiveNai())), comfy: JSON.parse(JSON.stringify(effectiveComfyConn())), a1111: JSON.parse(JSON.stringify(settings.a1111)) as A1111Settings, openai: JSON.parse(JSON.stringify(settings.openai)) as OpenAISettings, orientation: activeOrientationLock(), status: backendStatus() };
 }
 export async function generateImage(
   input: GenerateInput,
@@ -226,6 +245,36 @@ export async function generateImage(
       );
       result = output.result;
       meta = { backend: 'nai', model: status.model, ...output.usage };
+    } else if (status.backend === 'openai') {
+      // OpenAI 兼容网关:三条路径的兼容细节见 backends/openai.ts
+      const conn = snapshot.openai;
+      const output = await generateOpenAIImage(
+        conn,
+        { prompt: input.prompt, nl: input.nl ?? '', negative: input.negative ?? '', seed: input.seed, size },
+        signal,
+      );
+      result = {
+        url: output.dataUrl,
+        filename: `openai-${Date.now()}.${output.format}`,
+        format: output.format,
+        revoke() {},
+      };
+      meta = {
+        backend: 'openai',
+        model: conn.model.trim() || status.model,
+        width: output.width,
+        height: output.height,
+        positive: composeOpenAIPrompt(conn, { prompt: input.prompt, nl: input.nl ?? '', negative: input.negative ?? '', size }),
+        negative: conn.negativePrompt,
+        artist: null,
+        vibes: [],
+        params: {
+          route: output.route,
+          sizeText: output.sizeText,
+          retries: output.retries,
+          baseURL: conn.baseURL.trim(),
+        },
+      };
     } else if (status.backend === 'webui') {
       // A1111 / Nightmare:载荷与图片格式见 backends/a1111.ts
       const conn = snapshot.a1111;

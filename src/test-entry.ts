@@ -27,6 +27,23 @@ export {
   normalizeA1111,
   testA1111Connection,
 } from '@/backends/a1111';
+export {
+  OPENAI_IMAGE_HINTS,
+  OPENAI_SIZE_PRESETS,
+  composeOpenAIPrompt,
+  extractImageCandidates,
+  extractModelIds,
+  fetchOpenAIModels,
+  filterImageModels,
+  generateOpenAIImage,
+  looksLikeImageModel,
+  normalizeOpenAI,
+  openaiBase,
+  openaiDefaults,
+  openaiPlainHttpProblem,
+  openaiSizeFor,
+  openaiSizePreset,
+} from '@/backends/openai';
 
 export {
   ANIMA_PROMPT_PRESETS,

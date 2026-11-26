@@ -34,7 +34,7 @@ export async function generateSlot(job: SlotJob): Promise<void> {
   const started=performance.now();let historyId:number|null=null,output:GenerateOutput|undefined;
   diagnostic('image:queued');
   try{
-    historyId=safeHistory(()=>beginImage({backend:snapshot.backend==='nai'?'nai':'comfyui',model:snapshot.status.model,prompt:input.prompt,nl:input.nl??'',negative:input.negative??'',characters:input.characters??[],seed:input.seed,size:input.size??'portrait',floor:job.messageId,seq:job.seq}));
+    historyId=safeHistory(()=>beginImage({backend:snapshot.backend,model:snapshot.status.model,prompt:input.prompt,nl:input.nl??'',negative:input.negative??'',characters:input.characters??[],seed:input.seed,size:input.size??'portrait',floor:job.messageId,seq:job.seq}));
     output=await generateImage(input,signal,{
       onStart:()=>{setGenPhase(key,token,'generating');diagnostic('image:request-start',{queueMs:Math.round(performance.now()-started)});},
       onQueue:ahead=>setQueueAhead(key,token,ahead),onRetry:retry=>setGenRetry(key,token,retry),

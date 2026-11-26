@@ -1,4 +1,5 @@
 import { a1111Defaults, normalizeA1111, type A1111Settings } from '@/backends/a1111';
+import { openaiDefaults, normalizeOpenAI, type OpenAISettings } from '@/backends/openai';
 import { normalizeComicReasoningMap, type ComicReasoning } from '@/api/comicReasoning';
 import {
   normalizeSimpleConfig,
@@ -31,12 +32,13 @@ import { reactive, watch } from 'vue';
  */
 
 /** 生图后端 */
-export type BackendId = 'webui' | 'comfyui' | 'nai';
+export type BackendId = 'webui' | 'comfyui' | 'nai' | 'openai';
 // 顺序即展示顺序(渠道页页签 / 设置页出图后端下拉):NAI 用户最多,排最前;webui 隐藏但保留。
 export const BACKENDS: { value: BackendId; label: string }[] = [
   { value: 'nai', label: 'NAI' },
   { value: 'comfyui', label: 'ComfyUI' },
   { value: 'webui', label: 'A1111' },
+  { value: 'openai', label: 'OpenAI' },
 ];
 
 /** 各后端共有骨架:连接 + 出图参数。具体参数后面按后端加。 */
@@ -1513,6 +1515,7 @@ export interface ImageSettings {
   webui: BackendConn;
   /** A1111 / Nightmare 出图配置(webui 渠道实际使用的参数)。 */
   a1111: A1111Settings;
+  openai: OpenAISettings;
   comfyui: ComfyUISettings;
   nai: NaiSettings;
   /** 副 API 渠道列表(镜像共享存储;真身在 extensionSettings['baibai_api_channels']) */
@@ -1676,6 +1679,7 @@ function defaults(): ImageSettings {
     defaultBackend: 'comfyui',
     webui: backendDefaults('http://127.0.0.1:7860'),
     a1111: a1111Defaults(),
+    openai: openaiDefaults(),
     comfyui: comfyDefaults(),
     nai: naiDefaults(),
     channels: [],
@@ -2295,6 +2299,7 @@ function normalize(raw: unknown): ImageSettings {
     : d.defaultBackend;
   merged.webui = normalizeBackend(r.webui, d.webui);
   merged.a1111 = normalizeA1111(r.a1111, d.a1111);
+  merged.openai = normalizeOpenAI(r.openai, d.openai);
   merged.comfyui = normalizeComfyUI(r.comfyui, d.comfyui);
   merged.nai = normalizeNai(r.nai, d.nai);
   // 副 API 渠道:逐个补全字段并校验类型

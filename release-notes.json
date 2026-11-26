@@ -237,5 +237,17 @@
     "Anima 2.9B 官方 LoRA 卡写明「CFG 1、8~12 步」，并说明挂 turbo 时可以少写质量词；S25 实测 1024² 约 95 秒，base 口径 28 步 CFG 4 约 7 分钟。选「Anima 2.9B + 内置 turbo · 8 步」这一档即可。",
     "预设按族给：Anima（8 步 turbo / 28 步 base / 12 步速出）、动漫 SDXL（dmd2 6 步 / 标准 24 步）、写实 SDXL（标准 26 步）。切族只显示本族预设。",
     "⚠ 想在 Civitai 另装加速 LoRA 也可以：Anima Turbo LoRA（142 MB，CFG 1、8~12 步）与 Nightmare 内置那份同源；但先确认步数已调对，否则装了也快不起来。"
+  ],
+  "0.4.29+a1111.13": [
+    "0.4.29+a1111.13：新增第四个出图后端「OpenAI」；填地址与 Key 即可自动拉模型并出图",
+    "渠道页多了「OpenAI」页签：填 API 地址（通常以 /v1 结尾）与 API Key，点「拉取模型」自动拉清单。地址没写协议会自动补 https://，结尾多余斜杠会归一。",
+    "模型清单来自 GET /models，按名字里是否含 image / flux / dall-e / seedream / qwen-image / imagen / gpt-image 等关键字筛出图像模型。中转站命名不规范时可勾「显示全部模型」手动选，模型多时另有筛选框。",
+    "出图按三条路径依次尝试，前一条失败才走后面：① POST /images/generations 带 response_format=b64_json（OpenAI 官方）② 同上但返回里只有 url 时，当场下载成 data URL（多数中转站）③ POST /chat/completions 带 modalities=[image,text]（只有对话接口的网关）。",
+    "参数兼容：response_format 与 size 被拒（400/415/422）时各去掉重试一次，这两个字段都不是出图的必要条件；401/403/429 一律直接报错——重发多少次结果都一样，只会拖长等待。",
+    "报错文案统一归一：只取 error.message，并把形如 sk- 的片段打码后再展示，避免中转站报错正文里带的密钥片段泄进界面。",
+    "明文 http 地址在 App 内会被安全策略拦下（usesCleartextTraffic），故在发请求前就拦掉并提示改用 https；本机回环地址放行。",
+    "这个协议没有负面提示词字段，所以「偏好描述」不写进请求体，而是以 avoid: … 的形式追加在正向词末尾，至少让模型看见。",
+    "顺带修掉一处旧问题：历史记录里的后端字段原先把 A1111 也记成 comfyui，现在按真实后端记录（新增 openai 同理）。",
+    "17 条新断言覆盖模型过滤、b64/url 双分支、response_format 与 size 回退、404 降级 chat、401 脱敏、明文地址拦截。"
   ]
 }
