@@ -334,10 +334,17 @@ export async function fetchOpenAIModels(
   }
 
   if (lastNetworkError && failures.length === candidates.length) {
+    // ⚠ 三种成因都会表现成同一个 `Failed to fetch`，全部列出来，让用户能逐条排除：
+    //   1. 服务端按 Origin 白名单拦跨域（端脑云就是这样：只允许它自己的 Origin，
+    //      其它来源回 403 且**不带 CORS 头**，浏览器于是报网络错误）
+    //   2. 地址少写/多写版本段
+    //   3. 明文 http 被 App 拦
     throw new Error(
-      `无法连接（${lastNetworkError}）。这通常不是 Key 的问题：` +
-        `① 地址要填到版本段，端脑云是 https://cephalon.cloud/user-center/v1（不是 /user-center）；` +
-        `② 若填的是 http:// 明文地址，App 内会被拦。试过的地址：${failures.join('；')}`,
+      `无法连接（${lastNetworkError}）。这通常不是 Key 的问题，按顺序排查：` +
+        `① 该站可能拒绝跨域调用——端脑云的网关只放行它自己的 Origin，` +
+        `从浏览器/App 直连一律被拦成 Failed to fetch，必须用一个不带 Origin 的中继转发（交付包 relay/ 目录有现成的）；` +
+        `② 地址要填到版本段：https://cephalon.cloud/user-center/v1（不是 /user-center）；` +
+        `③ 明文 http:// 会被 App 拦掉。试过的地址：${failures.join('；')}`,
     );
   }
   throw new Error(`读取模型列表失败：${failures.join('；')}`);

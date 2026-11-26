@@ -258,5 +258,13 @@
     "新增手动模型兜底：清单拉不到、或服务端把图像模型标得莫名其妙时，可以直接手填模型名，回车或点「用这个」即生效，不必等清单。",
     "401 / 403 / 429 仍然直接抛出不换路径——鉴权与限流跟地址无关，换路径只会在多个错误间来回跳，反而更难定位。",
     "11 条新断言覆盖：服务端类型优先、language 不按名字猜、无类型退回关键字、mode=image、候选地址补 /v1、端脑云形状两个图像模型都认得、少写 /v1 自动补、路径全错时提示指向地址。"
+  ],
+  "0.4.29+a1111.15": [
+    "0.4.29+a1111.15：查明端脑云「Failed to fetch」的真因——它按 Origin 白名单拦跨域，必须走中继",
+    "真因（已用真实请求逐项对比验证）：https://cephalon.cloud/user-center/v1/models 在不带 Origin 头时返回 200，带 Origin: https://cephalon.cloud 也返回 200，但只要 Origin 是任何别的值（tauri://localhost、http://tauri.localhost、http://127.0.0.1、https://evil.example.com……）一律回 403 空响应，且**不带任何 CORS 头**。浏览器跨域请求必然带 Origin，于是被拦成 TypeError: Failed to fetch——看起来像密钥错误，其实是服务端按来源拒绝。",
+    "结论：这不是插件能绕过的（JS 无法让浏览器不发 Origin），必须用一个不带 Origin 的转发。交付包新增 relay/ 目录，两种现成实现：cloudflare-worker.js（免费、自带 https、两分钟部署）与 relay.py（自建 VPS/电脑，需放在 https 后面）。",
+    "中继已实测：本地跑 relay.py，带 Origin: tauri://localhost 请求 /v1/models 返回 200 与 39 个模型（图像模型 qwen-image-2.1-turbo、NanoBanana2）；POST /v1/images/generations 返回真实的 401「api-key 无效，请检查」并带 Access-Control-Allow-Origin: * ——说明请求真的到了后端业务层，而不是被 WAF 拦在门外。",
+    "报错文案改为按顺序列出三种成因：① 该站拒绝跨域调用（需中继）② 地址少写或多写版本段 ③ 明文 http 被 App 拦。以后遇到同类站点不用再猜。",
+    "用中继时的填法：API 地址填中继地址加 /v1，例如 https://你的worker.workers.dev/v1，Key 照常填端脑云的。"
   ]
 }
