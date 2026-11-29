@@ -266,5 +266,14 @@
     "中继已实测：本地跑 relay.py，带 Origin: tauri://localhost 请求 /v1/models 返回 200 与 39 个模型（图像模型 qwen-image-2.1-turbo、NanoBanana2）；POST /v1/images/generations 返回真实的 401「api-key 无效，请检查」并带 Access-Control-Allow-Origin: * ——说明请求真的到了后端业务层，而不是被 WAF 拦在门外。",
     "报错文案改为按顺序列出三种成因：① 该站拒绝跨域调用（需中继）② 地址少写或多写版本段 ③ 明文 http 被 App 拦。以后遇到同类站点不用再猜。",
     "用中继时的填法：API 地址填中继地址加 /v1，例如 https://你的worker.workers.dev/v1，Key 照常填端脑云的。"
+  ],
+  "0.4.31+a1111.13": [
+    "0.4.31+a1111.13：合入上游柏宝绘 0.4.30 / 0.4.31，A1111（Nightmare）渠道与我们的提示词规范全部保留",
+    "上游 0.4.31 三条（全部合入）：① 改善多人同框时紧身衣、丝袜等同类衣物容易串色；② 改善防串词误伤本人衣着、衣着有冲突却只排除瞳色；③ 改善三人同框时部分人物的衣着防串被漏掉。",
+    "上游 0.4.30 四条（同时合入）：① 改善漫画衣着细节遗漏、角色没换装却越画越简略；② 新增锁定角色当前穿搭，后续漫画配图沿用直到解锁；③ 改善两人同框时衣服和发型串到对方身上。",
+    "合并方式：上游只发布 dist 与 sourcemap，源码从 index.js.map 的 sourcesContent 还原（133 个文件）；以 0.4.29 为共同祖先对 26 个改动文件做三方合并，只有 autoTag/protocol.ts 一处真冲突——我们加的 evidence 字段与上游新增的 stateSourceLine 同时保留，其余自动合并。",
+    "新增上游模块：src/comic/wardrobe.ts（穿搭锁定与按句精确补丁）、src/comic/characterExclusions.ts（角色级防串排除），由 comic/characters.ts 接入。",
+    "一处为兼容编译目标改写：wardrobe.ts 原用 ES2023 的 findLastIndex 判定「同一件衣物出现多次即有歧义」，改为等价的出现次数判定，语义不变且不引入新的类型错误。",
+    "本版不含 OpenAI 兼容渠道（上一轮已按要求回退），渠道仍是 NAI / ComfyUI / A1111。"
   ]
 }

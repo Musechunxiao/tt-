@@ -1,5 +1,4 @@
 import { a1111Defaults, normalizeA1111, type A1111Settings } from '@/backends/a1111';
-import { openaiDefaults, normalizeOpenAI, type OpenAISettings } from '@/backends/openai';
 import { normalizeComicReasoningMap, type ComicReasoning } from '@/api/comicReasoning';
 import {
   normalizeSimpleConfig,
@@ -32,13 +31,12 @@ import { reactive, watch } from 'vue';
  */
 
 /** 生图后端 */
-export type BackendId = 'webui' | 'comfyui' | 'nai' | 'openai';
+export type BackendId = 'webui' | 'comfyui' | 'nai';
 // 顺序即展示顺序(渠道页页签 / 设置页出图后端下拉):NAI 用户最多,排最前;webui 隐藏但保留。
 export const BACKENDS: { value: BackendId; label: string }[] = [
   { value: 'nai', label: 'NAI' },
   { value: 'comfyui', label: 'ComfyUI' },
   { value: 'webui', label: 'A1111' },
-  { value: 'openai', label: 'OpenAI' },
 ];
 
 /** 各后端共有骨架:连接 + 出图参数。具体参数后面按后端加。 */
@@ -1107,7 +1105,7 @@ export const DEFAULT_NAI_COMIC_SPEC = `【NovelAI V5 漫画页规范】
 @character C1 原名
 boy / girl / other + 可靠fandom身份、必要可见外貌、动作、表情、语气标签
 @outfit
-该人物当前可见衣着；显式空段表示不恢复默认衣物
+旧格式单格衣着；显式空段表示该格不恢复默认衣物，新分析按共同衣着规则输出
 
 @negative
 只归上方人物的可靠互斥排除词；没有则省略
@@ -1129,7 +1127,7 @@ boy / girl / other + 可靠fandom身份、必要可见外貌、动作、表情�
 11. 权重微调:需要突出关键视觉焦点时用 1.2::词::,弱化次要元素用 0.6::词::;只作用于视觉词,不得包裹协议标记、画格编号、Text 原文;权重块必须闭合。
 
 ━━━ 四、输出示例(骨架,仅示意结构) ━━━
-{"position":"P2","tag":"<image>\\n@page\\nSFW, 1girl, comic page, 1 panel, full color, high complexity, afternoon light\\n@panel P1\\nThis single panel fills the page. Medium shot, welcoming a guest.\\n@character C1 小雪\\ngirl, long black hair, blue eyes, smiling\\n@outfit\\nwhite blouse\\n</image>","nl":"","characters":[],"negative":"","size":"portrait"}`;
+{"position":"P2","tag":"<image>\\n@page\\nSFW, 1girl, comic page, 1 panel, full color, high complexity, afternoon light\\n@panel P1\\nThis single panel fills the page. Medium shot, welcoming a guest.\\n@character C1 小雪\\ngirl, long black hair, blue eyes, smiling\\n@wardrobe\\nwhite linen blouse, stand collar, long sleeves\\n</image>","nl":"","characters":[],"negative":"","size":"portrait"}`;
 
 /**
  * 漫画页分镜风格(comicPanelStyle 的可选值)。rule 文本会作为「五、分镜风格与画面执行」
@@ -1337,7 +1335,7 @@ export const DEFAULT_NAI_COMIC_V2_SPEC = `【NovelAI V5 漫画页规范 V2(Chara
 
 ━━━ 二、Base 行内容顺序 ━━━
 分级(SFW 或 NSFW,按画面实际暴露程度二选一,永远写在 Base 行首位,禁止省略)、去重后的实际人数词、comic、画格数量词(N panels)、布局句(每格一组:一句英文完整句说明该格在页面上的位置与大小,紧跟该格取景词与核心动作短语,按阅读顺序排序)、留白词、全局光影(光源方向+时间+色调)。
-- Base 行只放:分级、人数、页面形态、布局与格级取景动作、光影。**人物外貌、衣着、表情一律不进 Base**——Base 里的特征会摊给页面上所有人,是串脸的根源;格级动作只写发生的事(deep squat, kissing, holding hands),不写人物外貌细节,外貌细节留在人物条目里。
+- Base 只写布局、取景、站位、共同动作和环境。人物外貌、表情、衣着和颜色只写在对应人物栏；Base 的动作描述也不带人物衣着，例如写“并肩站立”。
 - 布局句示例:This is the large vertical panel on the left side of the page. Full body view from behind, deep squat at barbell squat rack. / This is the small panel in the upper right of the page. Medium shot, side angle. / A small cut-in panel sits in the top left corner. Close-up on joined hands.
 - 每格的取景词与核心动作短语是人物条目与画格的对号入座锚点:人物条目按格顺写,条目动作与所在格的格级动作一致;无人物的空镜/物件特写格只靠这组短语承载画面内容,不得省略。
 - 布局句随分镜风格写(风格块见「五、分镜风格与画面执行」);Base 行包含 high complexity(V5 官方复杂度标签),极简风格才降为 medium complexity。
@@ -1348,10 +1346,10 @@ export const DEFAULT_NAI_COMIC_V2_SPEC = `【NovelAI V5 漫画页规范 V2(Chara
 3. 条目 tag(逗号分隔,顺序固定):
    - 第一项 girl / boy(单数,不带数字);
    - 同人角色紧随其后逐字写 fandom 身份 tag(Danbooru 格式 character name (copyright name),取库中 fields.fandom 逐字)——NAI 靠这个 tag 调出原作人设;正文明确的假发、美瞳与换装按当前状态写，省略被替代的原值。原创/一次性角色跳过此项;
-   - 该人物本格必要可见外貌、动作、表情、语气；用户字段照抄，自动同人档不必复述全部细节。当前衣着单列outfit，不在tag重复；cosplay另列cosplay对象，每张图中穿着者首次入镜时写character、正文或资料已明确的work及已明确的costume，不写入本人的fandom；panel填与Base一致的位置短句，可选negative只写本人适用的互斥项;
+   - 该人物本格必要可见外貌、动作、表情、语气；用户字段照抄，自动同人档不必复述全部细节。当前衣着按共同规则使用对应字段，不在tag重复；cosplay另列cosplay对象，每张图中穿着者首次入镜时写character、正文或资料已明确的work及已明确的costume，不写入本人的fandom；panel照抄Base的本格位置；negative仅在明确时写对方易串的衣着或发型，省略瞳色;
    - **动作必写**:每个条目必须至少一个动作/姿态/接触/状态变化词(sitting, lying, hands gripping the sheets, flesh bulging between fingers 都算)——纯外貌堆砌的静态条目禁止;没有动作的条目会让该人物在格内僵立,或被相邻格的动作带偏,造成同图各格动作不一致。特写切入条目的动作写该部位正在发生的事(如 hands digging into butt cheeks, a thread of saliva running down);
 
-   - 取景词:沿用所属画格景别，不无故另写冲突的full body或close-up；实际遮挡、身高造成的裁切可不同。局部特写条目用部位取景锁定焦点，只写可见的关键衣饰，不为鞋靴强拉全身。
+   - 取景词:沿用所属画格景别，不无故另写冲突的full body或close-up；实际遮挡、身高造成的裁切可不同。局部特写条目用部位取景锁定焦点，沿用镜头内可见的衣饰细节，不为鞋靴强拉全身。
 5. 条目 nl:恒为空字符串 ""。
 
 ━━━ 四、分镜与页面规则 ━━━
@@ -1370,7 +1368,7 @@ export const DEFAULT_NAI_COMIC_V2_SPEC = `【NovelAI V5 漫画页规范 V2(Chara
 - 「@negative 段」= 对应人物的可选negative；V2页面排除词仍由本地负面提示词配置承载。
 
 ━━━ 输出示例(骨架) ━━━
-{"position":"P2","tag":"SFW, 1girl, comic, 1 panel, This single panel fills the page. Medium shot, welcoming a guest., white border, afternoon light, high complexity","nl":"","characters":[{"name":"小雪","panel":"This single panel fills the page.","outfit":"white dress","tag":"girl, long black hair, blue eyes, smiling, medium shot","nl":""}],"negative":"","size":"portrait"}`;
+{"position":"P2","tag":"SFW, 1girl, comic, 1 panel, This single panel fills the page. Medium shot, welcoming a guest., white border, afternoon light, high complexity","nl":"","characters":[{"name":"小雪","panel":"This single panel fills the page.","wardrobe":"white linen dress, square neckline, short puff sleeves","tag":"girl, long black hair, blue eyes, smiling, medium shot","nl":""}],"negative":"","size":"portrait"}`;
 
 /**
  * 漫画页 V2 思维链(与 DEFAULT_NAI_COMIC_V2_SPEC 配套)。
@@ -1515,7 +1513,6 @@ export interface ImageSettings {
   webui: BackendConn;
   /** A1111 / Nightmare 出图配置(webui 渠道实际使用的参数)。 */
   a1111: A1111Settings;
-  openai: OpenAISettings;
   comfyui: ComfyUISettings;
   nai: NaiSettings;
   /** 副 API 渠道列表(镜像共享存储;真身在 extensionSettings['baibai_api_channels']) */
@@ -1679,7 +1676,6 @@ function defaults(): ImageSettings {
     defaultBackend: 'comfyui',
     webui: backendDefaults('http://127.0.0.1:7860'),
     a1111: a1111Defaults(),
-    openai: openaiDefaults(),
     comfyui: comfyDefaults(),
     nai: naiDefaults(),
     channels: [],
@@ -2299,7 +2295,6 @@ function normalize(raw: unknown): ImageSettings {
     : d.defaultBackend;
   merged.webui = normalizeBackend(r.webui, d.webui);
   merged.a1111 = normalizeA1111(r.a1111, d.a1111);
-  merged.openai = normalizeOpenAI(r.openai, d.openai);
   merged.comfyui = normalizeComfyUI(r.comfyui, d.comfyui);
   merged.nai = normalizeNai(r.nai, d.nai);
   // 副 API 渠道:逐个补全字段并校验类型

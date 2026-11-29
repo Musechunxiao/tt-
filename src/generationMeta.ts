@@ -46,14 +46,6 @@ export interface GenerationVibe {
 export interface GenerationParams {
   /** ComfyUI：simple / custom；NAI 无此键。 */
   mode?: string;
-  /** OpenAI 兼容后端：实际走通的路径（images / images-url / chat）。 */
-  route?: string;
-  /** OpenAI 兼容后端：baseURL，便于事后判断这张图是哪个网关出的。 */
-  baseURL?: string;
-  /** OpenAI 兼容后端：被回退掉的字段记录。 */
-  retries?: string[];
-  /** OpenAI 兼容后端：实际生效的尺寸字符串（供应商可能不认我们给的）。 */
-  sizeText?: string;
   /** ComfyUI 简易模板 id（checkpoint / flux / anima）。 */
   template?: string;
   /** ComfyUI 底模 / UNet 文件名。 */
@@ -86,7 +78,7 @@ export interface GenerationParams {
 
 /** 随图落盘的完整出图元信息。 */
 export interface GenerationMeta {
-  backend: 'nai' | 'comfyui' | 'webui' | 'openai';
+  backend: 'nai' | 'comfyui' | 'webui';
   /** NAI 模型名 / ComfyUI 工作流预设名。vibe 编码按模型分组，必须一起记。 */
   model: string;
   /** 实际发给后端的画幅像素；0 = 由工作流自带尺寸（ComfyUI 未解析出时）。 */

@@ -4,7 +4,6 @@ import { computed, ref, watch, type Component } from 'vue';
 import ComfyUIPanel from './panels/ComfyUIPanel.vue';
 import NaiPanel from './panels/NaiPanel.vue';
 import WebUIPanel from './panels/WebUIPanel.vue';
-import OpenAIPanel from '@/pages/backend/panels/OpenAIPanel.vue';
 
 // 渠道页:页签只负责「看哪个面板」(纯浏览,本地状态,初始跟随当前出图渠道)。
 // 真正的选择在各面板的「使用此渠道出图」按钮(选中后显示「当前出图渠道」)
@@ -43,7 +42,6 @@ watch(viewing, v => {
 
 const PANELS: Record<BackendId, Component> = {
   webui: WebUIPanel,
-  openai: OpenAIPanel,
   comfyui: ComfyUIPanel,
   nai: NaiPanel,
 };
