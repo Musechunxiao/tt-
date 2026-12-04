@@ -286,5 +286,11 @@
     "新增上游模块：src/comic/appearanceLocks.ts（衣着/发型/瞳色逐项锁定），由 comic/plan.ts 接入。",
     "编译目标提升：上游开始使用 ES2023 的 findLast / findLastIndex，把 tsconfig lib 提到 ES2023（运行时是 Chrome 131，原生支持）。顺手把上一版为规避该限制而改写的 comic/wardrobe.ts 还原成上游原版，减少后续合并分歧。",
     "本版仍不含 OpenAI 兼容渠道，渠道是 NAI / ComfyUI / A1111。"
+  ],
+  "0.4.35+a1111.15": [
+    "0.4.35+a1111.15：修「出图不适配屏幕」——上一版把上游 CSS 写成了 sourcemap 的模块包装，卡片样式整块失效",
+    "根因：上游只发 dist/index.js.map，源码从 sourcesContent 还原；但 map 里存的是经 vite ?raw 转换后的模块，形如 export default \"/* css */\"。上一版把这段原样存成了 src/floor/card.css 与 src/styles/theme.css，于是 import cardCss from \"card.css?raw\" 拿到的是字面量而不是样式——卡片没有宽高约束，图片按原始像素铺开。",
+    "修法：把两个文件解包回真实 CSS（card.css 684 行、theme.css 225 行），从构建产物的 dist/index.js 里已确认含 .bbi-figure__img 与 --bbi-figure-max-h 等规则。",
+    "加了 9 条回归护栏：三个样式文件不得以 export default 开头、必须有实质内容，且 card.css 必须含 .bbi-figure__img 与 --bbi-figure-max-h，theme.css 必须含 --bbi- 令牌。以后再从 sourcemap 还原 CSS 出错会被测试直接拦住。"
   ]
 }

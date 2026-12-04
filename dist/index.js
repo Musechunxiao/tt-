@@ -9836,7 +9836,7 @@ class EA {
     };
   }
 }
-const Ri = "0.4.35+a1111.14";
+const Ri = "0.4.35+a1111.15";
 function CA(e, t) {
   const n = new URL(e, t);
   return n.searchParams.set("ver", Ri), n.href;
@@ -16406,7 +16406,914 @@ const hT = ["data-phase", "data-capped"], bT = {
       ], 8, yT)
     ], 12, hT));
   }
-}), WT = `export default "/*\\n * 楼层卡片样式 v2 —— 沉浸优先:图即卡片。\\n *\\n * 与 v1 的分歧:v1 把设置窗口的「面板语言」(边框/底色/品牌栏/头部按钮行)搬进了\\n * 聊天正文,在 RP 场景里是突兀的 UI 异物,且 max-width:560px 让宽屏下图片铺不满。\\n * v2 原则:\\n * - 无边框、无背景面板、无品牌栏;宽度跟随楼层正文,图片自身一点圆角;\\n *   显示高度按设置项「楼层图片显示大小」封顶(默认 600px,可选铺满楼层宽度,见「显示大小封顶」段);\\n * - 控件全部收进右上角一颗 ⋯ 收纳钮(半透明黑底圆钮):桌面 hover 浮现、触屏点开,\\n *   都在其左侧横向排开一排(放不下就折行),图片平时只有一颗小点;\\n * - 提示词收进悬浮 文本按钮唤起的面板,平时零占位;\\n * - 生成中 = 磨砂遮罩绝对定位盖住舞台(旧图保留在底下),居中 spinner + 状态 + 取消,\\n *   不再像 v1 那样把状态文案作为 flex 子项与图片并排互挤。\\n *\\n * 注入方式(floor/cardStyles.ts):与 theme.css 一起构造成 CSSStyleSheet,\\n * 经 adoptedStyleSheets 共享给每个卡片的 shadow root——N 张卡零重复。\\n *\\n * 卡片活在**每个锚点各自的 shadow root** 里(floor/hydrate.ts),故:\\n * - 不再需要靠 .bbi- 前缀防冲突(shadow 天然隔离),前缀只为可读性保留;\\n * - ST 全局样式与美化主题进不来了;\\n * - 但**可继承属性**(font/color/line-height…)仍会穿透 shadow 边界,由 hydrate.ts\\n *   在 host 上钉 INHERITED_RESET 切断;\\n * - 自定义属性同样穿透,故 theme.css 的 data-theme='st' 仍能取到宿主 --SmartTheme*。\\n *\\n * 颜色/圆角一律取 theme.css 的 --bbi-* 令牌,与设置窗口同一套设计语言,不写死字面量\\n * (浮钮/翻页器的半透明黑底是「压在图上」的通用解,与主题无关,除外)。\\n */\\n\\n:host {\\n  display: block;\\n  margin: 8px 0;\\n}\\n\\n*,\\n*::before,\\n*::after {\\n  box-sizing: border-box;\\n}\\n\\n.bbi-figure {\\n  position: relative;\\n  width: 100%;\\n  color: var(--bbi-ink);\\n  font-family: var(--bbi-font-sans);\\n  font-size: 13px;\\n  line-height: 1.6;\\n}\\n\\n/* ——— 舞台:图片 / 占位 / 遮罩 / 悬浮层都在这 ———\\n   overflow:hidden 让骨架与遮罩跟着图片一起圆角。 */\\n\\n.bbi-figure__stage {\\n  position: relative;\\n  width: 100%;\\n  border-radius: var(--bbi-radius);\\n  overflow: hidden;\\n}\\n\\n/* 无图占位:按画幅方向预留高度,出图瞬间不跳版 */\\n.bbi-figure__stage[data-placeholder='1'] {\\n  background: var(--bbi-surface-2);\\n}\\n\\n.bbi-figure__stage[data-placeholder='1'][data-size='portrait'] {\\n  aspect-ratio: var(--bbi-image-ratio, 2 / 3);\\n}\\n\\n.bbi-figure__stage[data-placeholder='1'][data-size='landscape'] {\\n  aspect-ratio: var(--bbi-image-ratio, 3 / 2);\\n}\\n\\n/* ——— 图片:默认铺满楼层宽度,高度随原图比例 ———\\n   不用 object-fit:contain 会在宽盒子里留空柱、cover 会裁切画面,两者都不如\\n   「原比例」适合看图场景。嫌大时的高度封顶见下一段:连舞台一起收窄到图片本身的宽,\\n   同样不留空柱、不裁切。 */\\n\\n.bbi-figure__img {\\n  display: block;\\n  width: 100%;\\n  height: auto;\\n  cursor: zoom-in;\\n  /* 长按保存:抵消 ST 的 body{touch-action:none}(css/mobile-styles.css:251)。\\n     另注意——图片上绝不可 preventDefault touch 事件、不可加 user-select:none,\\n     否则移动端长按菜单不会出现。详见 floor/Lightbox.vue 顶部注释。 */\\n  touch-action: auto;\\n}\\n\\n/* ——— 显示大小封顶:设置项「楼层图片显示大小」(Card.vue 挂 data-capped 与 --bbi-figure-max-h) ———\\n   封的是高度而不是宽度:PC 上嫌大的,是竖图铺满楼层宽度后比一屏还高;按宽度封顶,\\n   竖图照样高、横图反被压小。舞台 fit-content 收成图片本身的宽——悬浮钮、翻页器、角标\\n   都以舞台定位,舞台不收窄它们就会飘在图片旁的空白里。宽度仍不超过楼层,窄屏照旧按宽缩放。 */\\n\\n.bbi-figure[data-capped='1'] .bbi-figure__stage {\\n  width: fit-content;\\n  max-width: 100%;\\n}\\n\\n.bbi-figure[data-capped='1'] .bbi-figure__img {\\n  width: auto;\\n  max-width: 100%;\\n  max-height: var(--bbi-figure-max-h);\\n}\\n\\n/* 无图占位没有内容可撑宽(fit-content 会塌成 0):按画幅比例反推「高度恰好顶到上限」的宽 */\\n.bbi-figure[data-capped='1'] .bbi-figure__stage[data-placeholder='1'][data-size='portrait'] {\\n  width: var(--bbi-placeholder-width, calc(var(--bbi-figure-max-h) * 2 / 3));\\n}\\n\\n.bbi-figure[data-capped='1'] .bbi-figure__stage[data-placeholder='1'][data-size='landscape'] {\\n  width: var(--bbi-placeholder-width, calc(var(--bbi-figure-max-h) * 3 / 2));\\n}\\n\\n/* ——— 生成中遮罩:磨砂盖住整个舞台,旧图在底下隐约可见 ——— */\\n\\n.bbi-figure__busy {\\n  position: absolute;\\n  top: 0;\\n  right: 0;\\n  bottom: 0;\\n  left: 0;\\n  display: flex;\\n  flex-direction: column;\\n  align-items: center;\\n  justify-content: center;\\n  gap: 10px;\\n  padding: 16px;\\n  background: color-mix(in srgb, var(--bbi-surface) 55%, transparent);\\n  backdrop-filter: blur(3px);\\n}\\n\\n.bbi-figure__busy-text {\\n  font-size: 12px;\\n  color: var(--bbi-ink-soft);\\n}\\n\\n.bbi-figure__spin {\\n  width: 22px;\\n  height: 22px;\\n  border: 2px solid color-mix(in srgb, var(--bbi-accent) 28%, transparent);\\n  border-top-color: var(--bbi-accent);\\n  border-radius: 50%;\\n  animation: bbi-spin 0.8s linear infinite;\\n}\\n\\n@keyframes bbi-spin {\\n  to {\\n    transform: rotate(360deg);\\n  }\\n}\\n\\n.bbi-figure__cancel {\\n  display: inline-flex;\\n  align-items: center;\\n  justify-content: center;\\n  height: 26px;\\n  padding: 0 14px;\\n  border: 1px solid var(--bbi-line-strong);\\n  border-radius: var(--bbi-radius-pill);\\n  background: var(--bbi-surface);\\n  color: var(--bbi-ink-soft);\\n  font-family: inherit;\\n  font-size: 12px;\\n  cursor: pointer;\\n  transition:\\n    border-color var(--bbi-dur) var(--bbi-ease),\\n    color var(--bbi-dur) var(--bbi-ease);\\n}\\n\\n.bbi-figure__cancel:hover {\\n  border-color: var(--bbi-accent);\\n  color: var(--bbi-accent);\\n}\\n\\n/* ——— 无图且空闲:占位区中央的生成入口 / 配置引导 ——— */\\n\\n.bbi-figure__pending {\\n  position: absolute;\\n  top: 0;\\n  right: 0;\\n  bottom: 0;\\n  left: 0;\\n  display: flex;\\n  flex-direction: column;\\n  align-items: center;\\n  justify-content: center;\\n  gap: 10px;\\n  padding: 16px;\\n}\\n\\n.bbi-figure__generate {\\n  display: inline-flex;\\n  align-items: center;\\n  justify-content: center;\\n  gap: 6px;\\n  height: 34px;\\n  padding: 0 18px;\\n  border: 0;\\n  border-radius: var(--bbi-radius-pill);\\n  background: var(--bbi-accent);\\n  color: var(--bbi-accent-ink);\\n  font-family: inherit;\\n  font-size: 13px;\\n  cursor: pointer;\\n  transition: opacity var(--bbi-dur) var(--bbi-ease);\\n}\\n\\n.bbi-figure__generate:hover {\\n  opacity: 0.88;\\n}\\n\\n.bbi-figure__generate:focus-visible {\\n  outline: 2px solid var(--bbi-accent);\\n  outline-offset: 2px;\\n}\\n\\n.bbi-figure__hint {\\n  margin: 0;\\n  max-width: 32em;\\n  text-align: center;\\n  font-size: 12px;\\n  color: var(--bbi-ink-muted);\\n}\\n\\n/* ——— stale 角标:左上角小胶囊,不再整图压暗 ——— */\\n\\n.bbi-figure__badge {\\n  position: absolute;\\n  top: 8px;\\n  left: 8px;\\n  z-index: 2;\\n  padding: 2px 9px;\\n  border-radius: var(--bbi-radius-pill);\\n  background: oklch(0 0 0 / 0.55);\\n  backdrop-filter: blur(4px);\\n  color: var(--bbi-warning);\\n  font-size: 10.5px;\\n  line-height: 17px;\\n  /* 不挡图片点击/长按 */\\n  pointer-events: none;\\n}\\n\\n/* ——— 悬浮操作组:右上角 ⋯ 收纳钮 ———\\n   全平台统一:⋯ 常驻淡显,钉死在右上角(row-reverse 保证菜单展开时它不位移),\\n   菜单在其左侧横向排开:桌面(hover:hover)hover ⋯ 时浮现,触屏(hover:none)点 ⋯ 展开、\\n   点任意操作后收起。\\n   触屏曾是在 ⋯ 下方竖排展开:横图在手机上只有两百来像素高,六七颗钮竖排越出舞台底边、\\n   被 overflow:hidden 裁掉,后面几个按不到。横排放不下(窄图,如封顶后的竖图)就折行,\\n   max-width 让它不越过舞台左缘;align-items:flex-start 让 ⋯ 在折行时仍钉在顶上。 */\\n\\n.bbi-figure__actions {\\n  position: absolute;\\n  top: 8px;\\n  right: 8px;\\n  z-index: 2;\\n  display: flex;\\n  flex-direction: row-reverse;\\n  align-items: flex-start;\\n  gap: 6px;\\n  max-width: calc(100% - 16px);\\n}\\n\\n/* ⋯ 常驻淡显:功能入口不能没有,但存在感压到最低。\\n   注意:绝不可用 display:none 藏它——.bbi-fab 的 display:inline-flex 声明在后面,\\n   同优先级后写的赢,会把它重新点亮(曾经的 bug:桌面 ⋯ 被隐形菜单挤离角落)。 */\\n.bbi-figure__more {\\n  opacity: 0.65;\\n  transition: opacity var(--bbi-dur) var(--bbi-ease);\\n}\\n\\n.bbi-figure__stage:hover .bbi-figure__more,\\n.bbi-figure__actions:focus-within .bbi-figure__more,\\n.bbi-figure__actions[data-open='1'] .bbi-figure__more {\\n  opacity: 1;\\n}\\n\\n/* 菜单隐藏时 pointer-events:none:不在图上留隐形热区\\n   (opacity:0 的元素仍可命中点击,会误触隐形按钮、也挡图片点按)。\\n   折行时 flex-end 让末行靠右贴着 ⋯,不在左边落单。 */\\n.bbi-figure__menu {\\n  display: flex;\\n  flex-wrap: wrap;\\n  justify-content: flex-end;\\n  gap: 6px;\\n  opacity: 0;\\n  transform: translateX(4px);\\n  pointer-events: none;\\n  transition:\\n    opacity var(--bbi-dur) var(--bbi-ease),\\n    transform var(--bbi-dur) var(--bbi-ease);\\n}\\n\\n@media (hover: hover) {\\n  .bbi-figure__actions:hover .bbi-figure__menu,\\n  .bbi-figure__actions:focus-within .bbi-figure__menu {\\n    opacity: 1;\\n    transform: none;\\n    pointer-events: auto;\\n  }\\n}\\n\\n@media (hover: none) {\\n  .bbi-figure__menu {\\n    display: none;\\n    opacity: 1;\\n    transform: none;\\n    pointer-events: auto;\\n  }\\n\\n  .bbi-figure__actions[data-open='1'] .bbi-figure__menu {\\n    display: flex;\\n  }\\n}\\n\\n.bbi-fab {\\n  display: inline-flex;\\n  align-items: center;\\n  justify-content: center;\\n  width: 30px;\\n  height: 30px;\\n  padding: 0;\\n  border: 0;\\n  border-radius: var(--bbi-radius-pill);\\n  background: oklch(0 0 0 / 0.55);\\n  backdrop-filter: blur(4px);\\n  color: oklch(1 0 0 / 0.92);\\n  cursor: pointer;\\n  transition:\\n    background var(--bbi-dur) var(--bbi-ease),\\n    color var(--bbi-dur) var(--bbi-ease);\\n}\\n\\n.bbi-fab:hover:not(:disabled) {\\n  background: oklch(0 0 0 / 0.72);\\n  color: oklch(1 0 0);\\n}\\n\\n.bbi-fab:disabled {\\n  opacity: 0.45;\\n  cursor: not-allowed;\\n}\\n\\n.bbi-fab:focus-visible {\\n  outline: 2px solid var(--bbi-accent);\\n  outline-offset: 1px;\\n}\\n\\n.bbi-fab--danger:hover:not(:disabled) {\\n  background: var(--bbi-danger);\\n  color: oklch(1 0 0);\\n}\\n\\n/* 提示词面板开着时,文本钮转强调色表示「已展开」 */\\n.bbi-fab--on {\\n  background: var(--bbi-accent);\\n  color: var(--bbi-accent-ink);\\n}\\n\\n/* ——— 翻页器:叠在图片右下角的胶囊 ——— */\\n\\n.bbi-figure__pager {\\n  position: absolute;\\n  right: 8px;\\n  bottom: 8px;\\n  z-index: 2;\\n  display: inline-flex;\\n  align-items: center;\\n  gap: 2px;\\n  padding: 3px;\\n  border-radius: var(--bbi-radius-pill);\\n  background: oklch(0 0 0 / 0.55);\\n  backdrop-filter: blur(4px);\\n}\\n\\n.bbi-figure__pager-btn {\\n  display: inline-flex;\\n  align-items: center;\\n  justify-content: center;\\n  width: 22px;\\n  height: 22px;\\n  border: 0;\\n  border-radius: var(--bbi-radius-pill);\\n  background: transparent;\\n  color: oklch(1 0 0 / 0.9);\\n  font-size: 11px;\\n  cursor: pointer;\\n}\\n\\n.bbi-figure__pager-btn:hover:not(:disabled) {\\n  background: oklch(1 0 0 / 0.18);\\n}\\n\\n.bbi-figure__pager-btn:disabled {\\n  opacity: 0.35;\\n  cursor: default;\\n}\\n\\n.bbi-figure__pager-count {\\n  padding: 0 4px;\\n  font-size: 11px;\\n  font-variant-numeric: tabular-nums;\\n  color: oklch(1 0 0 / 0.9);\\n}\\n\\n/* ——— 折叠动画:grid-template-rows 1fr→0fr 过渡(高度 auto 也能平滑) ———\\n   折叠时舞台不卸载,只是高度归零 + 淡出,展开时 <img> 不需要重新请求。\\n   不支持 grid 行过渡的老浏览器退化为即时切换,功能不受影响。\\n   visibility 延迟到收起动画结束后才 hidden:折叠中的内容保持可见,\\n   结束后内部按钮不再可被 Tab 聚焦;展开时立即恢复可见。 */\\n\\n.bbi-figure__collapse {\\n  display: grid;\\n  grid-template-rows: 1fr;\\n  opacity: 1;\\n  transition:\\n    grid-template-rows calc(var(--bbi-dur) * 1.25) var(--bbi-ease),\\n    opacity var(--bbi-dur) var(--bbi-ease),\\n    visibility 0s;\\n}\\n\\n.bbi-figure__collapse[data-collapsed='1'] {\\n  grid-template-rows: 0fr;\\n  opacity: 0;\\n  visibility: hidden;\\n  transition:\\n    grid-template-rows calc(var(--bbi-dur) * 1.25) var(--bbi-ease),\\n    opacity var(--bbi-dur) var(--bbi-ease),\\n    visibility 0s calc(var(--bbi-dur) * 1.25);\\n}\\n\\n/* 收起时裁掉内容;overflow:hidden 同时建起 BFC,兜住子级 margin(状态行的上外边距) */\\n.bbi-figure__collapse-inner {\\n  min-height: 0;\\n  overflow: hidden;\\n}\\n\\n/* ——— 折叠条:收起时替代整个舞台,职责只有「占位 + 展开」 ———\\n   整条是一个 <button>,点击展开;生成中/出错在条上给状态但不放操作按钮。\\n   折叠条是 v-if(无离场动画),靠入场动画与舞台收起的过渡衔接。 */\\n\\n.bbi-figure__bar {\\n  display: flex;\\n  animation: bbi-bar-in var(--bbi-dur) var(--bbi-ease);\\n}\\n\\n/* 出现时轻微淡入下移 */\\n@keyframes bbi-bar-in {\\n  from {\\n    opacity: 0;\\n    transform: translateY(-3px);\\n  }\\n}\\n\\n.bbi-figure__bar {\\n  align-items: center;\\n  gap: 8px;\\n  width: 100%;\\n  height: 34px;\\n  padding: 0 10px;\\n  border: 0;\\n  border-radius: var(--bbi-radius);\\n  background: var(--bbi-surface-2);\\n  color: var(--bbi-ink-muted);\\n  font-family: inherit;\\n  font-size: 12px;\\n  line-height: 1;\\n  text-align: left;\\n  cursor: pointer;\\n  transition:\\n    color var(--bbi-dur) var(--bbi-ease),\\n    background var(--bbi-dur) var(--bbi-ease);\\n}\\n\\n.bbi-figure__bar:hover {\\n  color: var(--bbi-ink);\\n}\\n\\n.bbi-figure__bar:focus-visible {\\n  outline: 2px solid var(--bbi-accent);\\n  outline-offset: 1px;\\n}\\n\\n.bbi-figure__bar-icon {\\n  flex: 0 0 auto;\\n  opacity: 0.75;\\n}\\n\\n/* 主文案:长提示词截断成单行省略号 */\\n.bbi-figure__bar-text {\\n  flex: 1 1 auto;\\n  min-width: 0;\\n  overflow: hidden;\\n  text-overflow: ellipsis;\\n  white-space: nowrap;\\n}\\n\\n.bbi-figure__bar-text[data-error='1'] {\\n  color: var(--bbi-danger);\\n}\\n\\n.bbi-figure__bar-count {\\n  flex: 0 0 auto;\\n  font-variant-numeric: tabular-nums;\\n  opacity: 0.7;\\n}\\n\\n.bbi-figure__bar-chevron {\\n  flex: 0 0 auto;\\n  opacity: 0.55;\\n}\\n\\n/* 折叠条上的迷你 spinner(生成中),与舞台上同构只是更小 */\\n.bbi-figure__bar-spin {\\n  flex: 0 0 auto;\\n  width: 13px;\\n  height: 13px;\\n  border: 2px solid color-mix(in srgb, var(--bbi-accent) 28%, transparent);\\n  border-top-color: var(--bbi-accent);\\n  border-radius: 50%;\\n  animation: bbi-spin 0.8s linear infinite;\\n}\\n\\n/* ——— 骨架屏(无图的生成中):微光扫过占位底,表示「在动」 ——— */\\n\\n.bbi-figure__skeleton {\\n  position: absolute;\\n  top: 0;\\n  right: 0;\\n  bottom: 0;\\n  left: 0;\\n  background: linear-gradient(\\n    100deg,\\n    transparent 20%,\\n    color-mix(in srgb, var(--bbi-accent) 12%, transparent) 50%,\\n    transparent 80%\\n  );\\n  background-size: 220% 100%;\\n  animation: bbi-shimmer 1.6s var(--bbi-ease) infinite;\\n}\\n\\n@keyframes bbi-shimmer {\\n  from {\\n    background-position: 120% 0;\\n  }\\n  to {\\n    background-position: -120% 0;\\n  }\\n}\\n\\n/* ——— 状态行:仅出错 / 提示词已改时出现,平时零占位 ——— */\\n\\n.bbi-figure__status {\\n  margin: 6px 2px 0;\\n  font-size: 12px;\\n  line-height: 1.6;\\n  color: var(--bbi-ink-muted);\\n}\\n\\n.bbi-figure__status--error {\\n  color: var(--bbi-danger);\\n  white-space: pre-wrap;\\n  word-break: break-word;\\n}\\n\\n.bbi-figure__status--warn {\\n  color: var(--bbi-warning);\\n}\\n\\n.bbi-figure__retry {\\n  display: inline-flex;\\n  align-items: center;\\n  height: 22px;\\n  margin-left: 8px;\\n  padding: 0 10px;\\n  border: 1px solid var(--bbi-line-strong);\\n  border-radius: var(--bbi-radius-pill);\\n  background: var(--bbi-surface);\\n  color: var(--bbi-accent);\\n  font-family: inherit;\\n  font-size: 11.5px;\\n  vertical-align: baseline;\\n  cursor: pointer;\\n  transition:\\n    border-color var(--bbi-dur) var(--bbi-ease),\\n    background var(--bbi-dur) var(--bbi-ease);\\n}\\n\\n.bbi-figure__retry:hover {\\n  border-color: var(--bbi-accent);\\n  background: var(--bbi-accent-soft);\\n}\\n\\n/* ——— 提示词面板:悬浮 文本按钮唤起 ———\\n   复制按钮绝对定位而非与文本并排 flex:提示词是可换行长文本,\\n   并排会让按钮跟着文本高度居中飘到中间去。 */\\n\\n.bbi-figure__prompt-box {\\n  position: relative;\\n  margin-top: 6px;\\n}\\n\\n.bbi-figure__prompt-copy {\\n  position: absolute;\\n  top: 4px;\\n  right: 4px;\\n  display: inline-flex;\\n  align-items: center;\\n  justify-content: center;\\n  width: 26px;\\n  height: 26px;\\n  padding: 0;\\n  border: 1px solid var(--bbi-line);\\n  border-radius: var(--bbi-radius-pill);\\n  /* 压在提示词之上,底色要盖住下面的文字 */\\n  background: var(--bbi-surface);\\n  color: var(--bbi-ink-muted);\\n  cursor: pointer;\\n  transition:\\n    color var(--bbi-dur) var(--bbi-ease),\\n    border-color var(--bbi-dur) var(--bbi-ease);\\n}\\n\\n.bbi-figure__prompt-copy:hover {\\n  color: var(--bbi-accent);\\n  border-color: var(--bbi-accent);\\n}\\n\\n.bbi-figure__prompt {\\n  margin: 0;\\n  /* 右侧留出复制按钮的位置(26 + 4×2),否则长 tag 会钻到按钮底下 */\\n  padding: 9px 40px 9px 10px;\\n  border-radius: var(--bbi-radius-sm);\\n  background: var(--bbi-surface-2);\\n  color: var(--bbi-ink-soft);\\n  font-family: var(--bbi-font-mono);\\n  font-size: 11.5px;\\n  line-height: 1.65;\\n  white-space: pre-wrap;\\n  word-break: break-word;\\n  /* 提示词要能选中复制 */\\n  user-select: text;\\n  max-height: 220px;\\n  overflow-y: auto;\\n}\\n\\n.bbi-figure__prompt-nl {\\n  display: block;\\n  margin-top: 8px;\\n  padding-top: 8px;\\n  border-top: 1px dashed var(--bbi-line);\\n  color: var(--bbi-ink-muted);\\n  font-family: var(--bbi-font-sans);\\n}\\n\\n.bbi-figure__prompt-negative {\\n  color: var(--bbi-warning);\\n}\\n\\n/* ——— 尊重减少动效 ——— */\\n@media (prefers-reduced-motion: reduce) {\\n  .bbi-figure__skeleton,\\n  .bbi-figure__spin,\\n  .bbi-figure__bar,\\n  .bbi-figure__bar-spin {\\n    animation: none;\\n  }\\n\\n  /* 折叠动画豁免:visibility 不再延迟,收起立即隐藏 */\\n  .bbi-figure__collapse,\\n  .bbi-figure__collapse[data-collapsed='1'] {\\n    transition: visibility 0s;\\n  }\\n\\n  .bbi-figure__menu,\\n  .bbi-figure__more,\\n  .bbi-fab,\\n  .bbi-figure__bar,\\n  .bbi-figure__cancel,\\n  .bbi-figure__generate,\\n  .bbi-figure__retry,\\n  .bbi-figure__prompt-copy {\\n    transition: none;\\n  }\\n}\\n"`, qT = `export default "/*\\n * 主题令牌(design tokens)— 柏宝绘 · 青瓷 × 纸墨\\n * 灵感:古籍的暖纸、深墨,与一抹青瓷(celadon-jade)点缀。\\n * 配色全部以 OKLCH 设计、感知均匀;所有文字对比度经 WCAG 2.1 校验:\\n *   正文 ≥ 4.5:1(AA),弱化文字与非文本 UI ≥ 3:1。\\n * 所有颜色/字体/尺寸都从这里取,组件不写死颜色。\\n * 切换主题 = 改根节点 [data-theme];未来自定义主题只需新增一套同名变量。\\n *\\n * 配色:黑金优雅 —— 深海军蓝(h≈264)× 琥珀金(h≈70),源自经典黑金方案。\\n * 金很亮,强调按钮上一律压「深 navy 字」(昼间用白字、金压暗),切勿白字配亮金。\\n */\\n\\n.bbi-root {\\n  /* —— 字体:现代无衬线栈,优先国产现代字体,回退系统 —— */\\n  --bbi-font-sans: 'MiSans', 'HarmonyOS Sans SC', 'PingFang SC', 'Microsoft YaHei',\\n    -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Inter', system-ui, sans-serif;\\n  --bbi-font-mono: 'SF Mono', 'JetBrains Mono', 'DejaVu Sans Mono', Menlo, Consolas, monospace;\\n\\n  /* —— 圆角:更大、更柔 —— */\\n  --bbi-radius-win: 16px;\\n  --bbi-radius: 10px;\\n  --bbi-radius-sm: 8px;\\n  --bbi-radius-pill: 999px;\\n\\n  /* —— 间距节奏 —— */\\n  --bbi-gap: 16px;\\n  --bbi-page-pad: clamp(20px, 4vw, 40px);\\n\\n  /* —— 尺寸 —— */\\n  --bbi-win-max-w: 880px;\\n  --bbi-win-max-h: 82vh;\\n\\n  /* —— 动效 —— */\\n  --bbi-ease: cubic-bezier(0.22, 0.61, 0.36, 1);\\n  --bbi-dur: 0.28s;\\n}\\n\\n/* ========== 昼 · 象牙白 ==========\\n   底色是暖中性象牙白;墨色取深海军蓝(与夜呼应),强调是压暗的金。\\n   对比度(白底为基准):ink 16.0、ink-soft 7.1、ink-muted 3.6、accent 4.1。 */\\n.bbi-root[data-theme='day'] {\\n  --bbi-bg: oklch(0.97 0.004 90);\\n  /* #f6f5f2 象牙白 */\\n  --bbi-surface: oklch(1 0 0);\\n  /* #ffffff 抬起面/卡片 */\\n  --bbi-surface-2: oklch(0.945 0.006 90);\\n  /* #eeede8 次级面/输入框 */\\n  --bbi-ink: oklch(0.252 0.056 264);\\n  /* #14213d 海军蓝墨 · 主文字 */\\n  --bbi-ink-soft: oklch(0.46 0.04 264);\\n  /* #4d586f 次级文字 */\\n  --bbi-ink-muted: oklch(0.62 0.03 264);\\n  /* #7d8699 弱化/占位 */\\n  --bbi-accent: oklch(0.57 0.13 62);\\n  /* #ac6304 深金 · 强调(白字 AA) */\\n  --bbi-accent-soft: oklch(0.57 0.13 62 / 0.12);\\n  --bbi-accent-ink: oklch(1 0 0);\\n  /* #ffffff 强调上的文字 */\\n  --bbi-line: oklch(0.91 0.005 90);\\n  /* #e2e1de 细线 */\\n  --bbi-line-strong: oklch(0.87 0.006 90);\\n  /* #d6d4d0 */\\n  --bbi-danger: oklch(0.52 0.18 25);\\n  /* #ba2b2e 删除/警示(AA) */\\n  --bbi-danger-soft: oklch(0.52 0.18 25 / 0.1);\\n  --bbi-warning: oklch(0.55 0.1 75);\\n  /* #936823 悬念/待办(AA) */\\n  --bbi-warning-soft: oklch(0.55 0.1 75 / 0.12);\\n  --bbi-overlay: oklch(0.252 0.056 264 / 0.34);\\n  /* 遮罩 */\\n  --bbi-shadow: 0 18px 48px -20px oklch(0.252 0.056 264 / 0.22),\\n    0 4px 12px -6px oklch(0.252 0.056 264 / 0.1);\\n}\\n\\n/* ========== 夜 · 海军黑 ==========\\n   底色是深海军蓝(比纯黑更有层次、更高级),强调是明亮琥珀金,\\n   金按钮上压深 navy 字。黑金优雅的标准用法,提气而不刺眼。\\n   对比度(主底为基准):ink 15.3、ink-soft 8.2、ink-muted 4.4、accent 9.3。 */\\n.bbi-root[data-theme='night'] {\\n  --bbi-bg: #37353E;\\n  --bbi-surface: #44444E;\\n  --bbi-surface-2: #4E4D58;\\n  --bbi-ink: #D3DAD9;\\n  --bbi-ink-soft: #B0B5B4;\\n  --bbi-ink-muted: #8E9392;\\n  --bbi-accent: #76ABAE;\\n  --bbi-accent-soft: #76ABAE26;\\n  /* 15% opacity */\\n  --bbi-accent-ink: #2C3536;\\n  --bbi-line: #53525D;\\n  --bbi-line-strong: #686774;\\n  --bbi-danger: #D96B6B;\\n  --bbi-danger-soft: #D96B6B26;\\n  /* 15% opacity */\\n  --bbi-warning: #D9B358;\\n  --bbi-warning-soft: #D9B35826;\\n  /* 15% opacity */\\n  --bbi-overlay: #1F1E2499;\\n  /* 60% opacity */\\n  --bbi-shadow: 0 20px 56px -22px #000000A6, 0 4px 14px -8px #00000080;\\n}\\n\\n/* ========== 粉彩 ==========\\n   独立主题,不分昼夜。薰衣草粉纸底 + 玫瑰强调,梦幻而不失可读性。\\n   梦幻的薰衣草/天蓝/婴儿粉太浅,只用于底/线/染色;文字与强调用够深的梅紫/玫瑰,\\n   保证 WCAG AA。对比度(主底为基准):ink 10.5、ink-soft 5.3、ink-muted 3.2、accent 4.3。 */\\n.bbi-root[data-theme='pastel'] {\\n  --bbi-bg: oklch(0.975 0.012 330);\\n  /* #fcf4fb 薰衣草粉纸 */\\n  --bbi-surface: oklch(1 0 0);\\n  /* #ffffff 抬起面/卡片 */\\n  --bbi-surface-2: oklch(0.955 0.022 335);\\n  /* #faebf6 次级面/输入框 */\\n  --bbi-ink: oklch(0.36 0.09 330);\\n  /* #572953 深梅紫 · 主文字 */\\n  --bbi-ink-soft: oklch(0.52 0.08 330);\\n  /* #83587f 次级文字 */\\n  --bbi-ink-muted: oklch(0.64 0.07 330);\\n  /* #a57da1 弱化/占位 */\\n  --bbi-accent: #ffafcc;\\n  /* #c4486d 玫瑰 · 强调(双用:底/文字均 AA) */\\n  --bbi-accent-soft: oklch(0.58 0.16 5 / 0.12);\\n  --bbi-accent-ink: oklch(1 0 0);\\n  /* #ffffff 强调上的文字 */\\n  --bbi-line: oklch(0.91 0.025 330);\\n  /* #ebdce9 细线 */\\n  --bbi-line-strong: oklch(0.86 0.035 335);\\n  /* #e0c9da */\\n  --bbi-danger: oklch(0.55 0.19 15);\\n  /* #c72c4c 删除/警示(AA) */\\n  --bbi-danger-soft: oklch(0.55 0.19 15 / 0.1);\\n  --bbi-warning: oklch(0.62 0.12 70);\\n  /* #b47825 悬念/待办(AA) */\\n  --bbi-warning-soft: oklch(0.62 0.12 70 / 0.12);\\n  --bbi-overlay: oklch(0.36 0.09 330 / 0.32);\\n  /* 遮罩 */\\n  --bbi-shadow: 0 18px 48px -20px oklch(0.45 0.15 350 / 0.3),\\n    0 4px 12px -6px oklch(0.45 0.15 350 / 0.16);\\n}\\n\\n/* 粉彩强调色是浅粉(#ffafcc),原生 accent-color 复选框会按浅底自动把勾翻成黑色。\\n   仅在本主题下把复选框改为自绘:浅粉底 + 强制白色对勾。作用域限定 pastel,不影响其他主题。 */\\n.bbi-root[data-theme='pastel'] .bbi-checkbox {\\n  appearance: none;\\n  -webkit-appearance: none;\\n  border: 1.5px solid var(--bbi-line-strong);\\n  border-radius: 4px;\\n  background: var(--bbi-surface);\\n}\\n\\n.bbi-root[data-theme='pastel'] .bbi-checkbox:checked {\\n  border-color: var(--bbi-accent);\\n  background-color: var(--bbi-accent);\\n  /* 白色对勾,内联 SVG,与底色无关,不再受浏览器自动反色影响 */\\n  background-image: url(\\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'><path d='M5 12.5 10 17.5 19 7'/></svg>\\");\\n  background-repeat: no-repeat;\\n  background-position: center;\\n  background-size: 14px;\\n}\\n\\n/* ========== 绿色 ========== */\\n.bbi-root[data-theme='green'] {\\n  --bbi-bg: #F0F6F8;\\n  /* Pale, misty lake blue */\\n  --bbi-surface: #FFFFFF;\\n  --bbi-surface-2: #E0EFE8;\\n  /* Soft seafoam green for highlights */\\n  --bbi-ink: #2C4A52;\\n  /* Deep slate-teal for reading */\\n  --bbi-ink-soft: #638289;\\n  --bbi-ink-muted: #95AEB4;\\n  --bbi-accent: #529E93;\\n  /* Gentle blue-green aquamarine */\\n  --bbi-accent-soft: #529E9326;\\n  /* 15% opacity */\\n  --bbi-accent-ink: #FFFFFF;\\n  --bbi-line: #BFE3DF;\\n  --bbi-line-strong: #8AC2BB;\\n  --bbi-danger: #D47979;\\n  /* Soft coral */\\n  --bbi-danger-soft: #D4797926;\\n  /* 15% opacity */\\n  --bbi-warning: #D9B76B;\\n  /* Warm sand */\\n  --bbi-warning-soft: #D9B76B26;\\n  /* 15% opacity */\\n  --bbi-overlay: #2C4A5266;\\n  /* 40% deep teal overlay */\\n  --bbi-shadow: 0 20px 56px -22px #32646033, 0 4px 14px -8px #3264601A;\\n}\\n\\n/* ========== 跟随 ST ==========\\n   不定义自己的配色,而是从 SillyTavern 宿主主题的 --SmartTheme* 变量派生。\\n   之所以可行:自定义属性是可继承属性,能穿透 shadow 边界;且 :host{all:initial}\\n   的 \`all\` 简写不含自定义属性,故这些 ST 变量照常继承进来(见 base.css)。\\n   ST 只给了少量基色,缺的 token 用 color-mix 从基色派生;每个 var() 都带回退值,\\n   万一宿主没定义(理论上不会)也不至于塌成透明。\\n   注:danger/warning ST 无语义色 → 用在明/暗底都可读的中性值;overlay 用中性深色遮罩,\\n   不跟随 body 色,避免暗色主题下遮罩反而变浅。 */\\n.bbi-root[data-theme='st'] {\\n  --bbi-bg: var(--SmartThemeBlurTintColor, #f6f5f2);\\n  --bbi-surface: var(--SmartThemeChatTintColor, #ffffff);\\n  /* 次级面:面色掺一点主文字色,拉开与 surface 的层次(输入框/次级块) */\\n  --bbi-surface-2: color-mix(in srgb, var(--SmartThemeChatTintColor, #fff) 92%, var(--SmartThemeBodyColor, #000));\\n  --bbi-ink: var(--SmartThemeBodyColor, #14213d);\\n  /* 次级/弱化文字:主文字向底色退让。EmColor 常年过淡,故用 body↔bg 混合更可控 */\\n  --bbi-ink-soft: color-mix(in srgb, var(--SmartThemeBodyColor, #14213d) 72%, var(--SmartThemeBlurTintColor, #f6f5f2));\\n  --bbi-ink-muted: color-mix(in srgb, var(--SmartThemeBodyColor, #14213d) 52%, var(--SmartThemeBlurTintColor, #f6f5f2));\\n  --bbi-accent: var(--SmartThemeQuoteColor, #718cc1);\\n  --bbi-accent-soft: color-mix(in srgb, var(--SmartThemeQuoteColor, #718cc1) 14%, transparent);\\n  /* 强调上的文字:借界面底色反差(适配多数 ST 配色:深强调 × 浅底) */\\n  --bbi-accent-ink: var(--SmartThemeBlurTintColor, #ffffff);\\n  --bbi-line: var(--SmartThemeBorderColor, #cfbcbc);\\n  --bbi-line-strong: color-mix(in srgb, var(--SmartThemeBorderColor, #cfbcbc) 70%, var(--SmartThemeBodyColor, #000));\\n  --bbi-danger: #d96b6b;\\n  --bbi-danger-soft: #d96b6b26;\\n  /* 15% opacity */\\n  --bbi-warning: #d9a441;\\n  --bbi-warning-soft: #d9a44126;\\n  /* 15% opacity */\\n  --bbi-overlay: #00000073;\\n  /* 45% 中性遮罩,不随 body 色反转 */\\n  --bbi-shadow: 0 18px 48px -20px var(--SmartThemeShadowColor, #00000038),\\n    0 4px 12px -6px var(--SmartThemeShadowColor, #0000001a);\\n}"`;
+}), WT = `/*
+ * 楼层卡片样式 v2 —— 沉浸优先:图即卡片。
+ *
+ * 与 v1 的分歧:v1 把设置窗口的「面板语言」(边框/底色/品牌栏/头部按钮行)搬进了
+ * 聊天正文,在 RP 场景里是突兀的 UI 异物,且 max-width:560px 让宽屏下图片铺不满。
+ * v2 原则:
+ * - 无边框、无背景面板、无品牌栏;宽度跟随楼层正文,图片自身一点圆角;
+ *   显示高度按设置项「楼层图片显示大小」封顶(默认 600px,可选铺满楼层宽度,见「显示大小封顶」段);
+ * - 控件全部收进右上角一颗 ⋯ 收纳钮(半透明黑底圆钮):桌面 hover 浮现、触屏点开,
+ *   都在其左侧横向排开一排(放不下就折行),图片平时只有一颗小点;
+ * - 提示词收进悬浮 文本按钮唤起的面板,平时零占位;
+ * - 生成中 = 磨砂遮罩绝对定位盖住舞台(旧图保留在底下),居中 spinner + 状态 + 取消,
+ *   不再像 v1 那样把状态文案作为 flex 子项与图片并排互挤。
+ *
+ * 注入方式(floor/cardStyles.ts):与 theme.css 一起构造成 CSSStyleSheet,
+ * 经 adoptedStyleSheets 共享给每个卡片的 shadow root——N 张卡零重复。
+ *
+ * 卡片活在**每个锚点各自的 shadow root** 里(floor/hydrate.ts),故:
+ * - 不再需要靠 .bbi- 前缀防冲突(shadow 天然隔离),前缀只为可读性保留;
+ * - ST 全局样式与美化主题进不来了;
+ * - 但**可继承属性**(font/color/line-height…)仍会穿透 shadow 边界,由 hydrate.ts
+ *   在 host 上钉 INHERITED_RESET 切断;
+ * - 自定义属性同样穿透,故 theme.css 的 data-theme='st' 仍能取到宿主 --SmartTheme*。
+ *
+ * 颜色/圆角一律取 theme.css 的 --bbi-* 令牌,与设置窗口同一套设计语言,不写死字面量
+ * (浮钮/翻页器的半透明黑底是「压在图上」的通用解,与主题无关,除外)。
+ */
+
+:host {
+  display: block;
+  margin: 8px 0;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+.bbi-figure {
+  position: relative;
+  width: 100%;
+  color: var(--bbi-ink);
+  font-family: var(--bbi-font-sans);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+/* ——— 舞台:图片 / 占位 / 遮罩 / 悬浮层都在这 ———
+   overflow:hidden 让骨架与遮罩跟着图片一起圆角。 */
+
+.bbi-figure__stage {
+  position: relative;
+  width: 100%;
+  border-radius: var(--bbi-radius);
+  overflow: hidden;
+}
+
+/* 无图占位:按画幅方向预留高度,出图瞬间不跳版 */
+.bbi-figure__stage[data-placeholder='1'] {
+  background: var(--bbi-surface-2);
+}
+
+.bbi-figure__stage[data-placeholder='1'][data-size='portrait'] {
+  aspect-ratio: var(--bbi-image-ratio, 2 / 3);
+}
+
+.bbi-figure__stage[data-placeholder='1'][data-size='landscape'] {
+  aspect-ratio: var(--bbi-image-ratio, 3 / 2);
+}
+
+/* ——— 图片:默认铺满楼层宽度,高度随原图比例 ———
+   不用 object-fit:contain 会在宽盒子里留空柱、cover 会裁切画面,两者都不如
+   「原比例」适合看图场景。嫌大时的高度封顶见下一段:连舞台一起收窄到图片本身的宽,
+   同样不留空柱、不裁切。 */
+
+.bbi-figure__img {
+  display: block;
+  width: 100%;
+  height: auto;
+  cursor: zoom-in;
+  /* 长按保存:抵消 ST 的 body{touch-action:none}(css/mobile-styles.css:251)。
+     另注意——图片上绝不可 preventDefault touch 事件、不可加 user-select:none,
+     否则移动端长按菜单不会出现。详见 floor/Lightbox.vue 顶部注释。 */
+  touch-action: auto;
+}
+
+/* ——— 显示大小封顶:设置项「楼层图片显示大小」(Card.vue 挂 data-capped 与 --bbi-figure-max-h) ———
+   封的是高度而不是宽度:PC 上嫌大的,是竖图铺满楼层宽度后比一屏还高;按宽度封顶,
+   竖图照样高、横图反被压小。舞台 fit-content 收成图片本身的宽——悬浮钮、翻页器、角标
+   都以舞台定位,舞台不收窄它们就会飘在图片旁的空白里。宽度仍不超过楼层,窄屏照旧按宽缩放。 */
+
+.bbi-figure[data-capped='1'] .bbi-figure__stage {
+  width: fit-content;
+  max-width: 100%;
+}
+
+.bbi-figure[data-capped='1'] .bbi-figure__img {
+  width: auto;
+  max-width: 100%;
+  max-height: var(--bbi-figure-max-h);
+}
+
+/* 无图占位没有内容可撑宽(fit-content 会塌成 0):按画幅比例反推「高度恰好顶到上限」的宽 */
+.bbi-figure[data-capped='1'] .bbi-figure__stage[data-placeholder='1'][data-size='portrait'] {
+  width: var(--bbi-placeholder-width, calc(var(--bbi-figure-max-h) * 2 / 3));
+}
+
+.bbi-figure[data-capped='1'] .bbi-figure__stage[data-placeholder='1'][data-size='landscape'] {
+  width: var(--bbi-placeholder-width, calc(var(--bbi-figure-max-h) * 3 / 2));
+}
+
+/* ——— 生成中遮罩:磨砂盖住整个舞台,旧图在底下隐约可见 ——— */
+
+.bbi-figure__busy {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 16px;
+  background: color-mix(in srgb, var(--bbi-surface) 55%, transparent);
+  backdrop-filter: blur(3px);
+}
+
+.bbi-figure__busy-text {
+  font-size: 12px;
+  color: var(--bbi-ink-soft);
+}
+
+.bbi-figure__spin {
+  width: 22px;
+  height: 22px;
+  border: 2px solid color-mix(in srgb, var(--bbi-accent) 28%, transparent);
+  border-top-color: var(--bbi-accent);
+  border-radius: 50%;
+  animation: bbi-spin 0.8s linear infinite;
+}
+
+@keyframes bbi-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.bbi-figure__cancel {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 26px;
+  padding: 0 14px;
+  border: 1px solid var(--bbi-line-strong);
+  border-radius: var(--bbi-radius-pill);
+  background: var(--bbi-surface);
+  color: var(--bbi-ink-soft);
+  font-family: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition:
+    border-color var(--bbi-dur) var(--bbi-ease),
+    color var(--bbi-dur) var(--bbi-ease);
+}
+
+.bbi-figure__cancel:hover {
+  border-color: var(--bbi-accent);
+  color: var(--bbi-accent);
+}
+
+/* ——— 无图且空闲:占位区中央的生成入口 / 配置引导 ——— */
+
+.bbi-figure__pending {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 16px;
+}
+
+.bbi-figure__generate {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: var(--bbi-radius-pill);
+  background: var(--bbi-accent);
+  color: var(--bbi-accent-ink);
+  font-family: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  transition: opacity var(--bbi-dur) var(--bbi-ease);
+}
+
+.bbi-figure__generate:hover {
+  opacity: 0.88;
+}
+
+.bbi-figure__generate:focus-visible {
+  outline: 2px solid var(--bbi-accent);
+  outline-offset: 2px;
+}
+
+.bbi-figure__hint {
+  margin: 0;
+  max-width: 32em;
+  text-align: center;
+  font-size: 12px;
+  color: var(--bbi-ink-muted);
+}
+
+/* ——— stale 角标:左上角小胶囊,不再整图压暗 ——— */
+
+.bbi-figure__badge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 2;
+  padding: 2px 9px;
+  border-radius: var(--bbi-radius-pill);
+  background: oklch(0 0 0 / 0.55);
+  backdrop-filter: blur(4px);
+  color: var(--bbi-warning);
+  font-size: 10.5px;
+  line-height: 17px;
+  /* 不挡图片点击/长按 */
+  pointer-events: none;
+}
+
+/* ——— 悬浮操作组:右上角 ⋯ 收纳钮 ———
+   全平台统一:⋯ 常驻淡显,钉死在右上角(row-reverse 保证菜单展开时它不位移),
+   菜单在其左侧横向排开:桌面(hover:hover)hover ⋯ 时浮现,触屏(hover:none)点 ⋯ 展开、
+   点任意操作后收起。
+   触屏曾是在 ⋯ 下方竖排展开:横图在手机上只有两百来像素高,六七颗钮竖排越出舞台底边、
+   被 overflow:hidden 裁掉,后面几个按不到。横排放不下(窄图,如封顶后的竖图)就折行,
+   max-width 让它不越过舞台左缘;align-items:flex-start 让 ⋯ 在折行时仍钉在顶上。 */
+
+.bbi-figure__actions {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 2;
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: flex-start;
+  gap: 6px;
+  max-width: calc(100% - 16px);
+}
+
+/* ⋯ 常驻淡显:功能入口不能没有,但存在感压到最低。
+   注意:绝不可用 display:none 藏它——.bbi-fab 的 display:inline-flex 声明在后面,
+   同优先级后写的赢,会把它重新点亮(曾经的 bug:桌面 ⋯ 被隐形菜单挤离角落)。 */
+.bbi-figure__more {
+  opacity: 0.65;
+  transition: opacity var(--bbi-dur) var(--bbi-ease);
+}
+
+.bbi-figure__stage:hover .bbi-figure__more,
+.bbi-figure__actions:focus-within .bbi-figure__more,
+.bbi-figure__actions[data-open='1'] .bbi-figure__more {
+  opacity: 1;
+}
+
+/* 菜单隐藏时 pointer-events:none:不在图上留隐形热区
+   (opacity:0 的元素仍可命中点击,会误触隐形按钮、也挡图片点按)。
+   折行时 flex-end 让末行靠右贴着 ⋯,不在左边落单。 */
+.bbi-figure__menu {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  opacity: 0;
+  transform: translateX(4px);
+  pointer-events: none;
+  transition:
+    opacity var(--bbi-dur) var(--bbi-ease),
+    transform var(--bbi-dur) var(--bbi-ease);
+}
+
+@media (hover: hover) {
+  .bbi-figure__actions:hover .bbi-figure__menu,
+  .bbi-figure__actions:focus-within .bbi-figure__menu {
+    opacity: 1;
+    transform: none;
+    pointer-events: auto;
+  }
+}
+
+@media (hover: none) {
+  .bbi-figure__menu {
+    display: none;
+    opacity: 1;
+    transform: none;
+    pointer-events: auto;
+  }
+
+  .bbi-figure__actions[data-open='1'] .bbi-figure__menu {
+    display: flex;
+  }
+}
+
+.bbi-fab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--bbi-radius-pill);
+  background: oklch(0 0 0 / 0.55);
+  backdrop-filter: blur(4px);
+  color: oklch(1 0 0 / 0.92);
+  cursor: pointer;
+  transition:
+    background var(--bbi-dur) var(--bbi-ease),
+    color var(--bbi-dur) var(--bbi-ease);
+}
+
+.bbi-fab:hover:not(:disabled) {
+  background: oklch(0 0 0 / 0.72);
+  color: oklch(1 0 0);
+}
+
+.bbi-fab:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.bbi-fab:focus-visible {
+  outline: 2px solid var(--bbi-accent);
+  outline-offset: 1px;
+}
+
+.bbi-fab--danger:hover:not(:disabled) {
+  background: var(--bbi-danger);
+  color: oklch(1 0 0);
+}
+
+/* 提示词面板开着时,文本钮转强调色表示「已展开」 */
+.bbi-fab--on {
+  background: var(--bbi-accent);
+  color: var(--bbi-accent-ink);
+}
+
+/* ——— 翻页器:叠在图片右下角的胶囊 ——— */
+
+.bbi-figure__pager {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--bbi-radius-pill);
+  background: oklch(0 0 0 / 0.55);
+  backdrop-filter: blur(4px);
+}
+
+.bbi-figure__pager-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: var(--bbi-radius-pill);
+  background: transparent;
+  color: oklch(1 0 0 / 0.9);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.bbi-figure__pager-btn:hover:not(:disabled) {
+  background: oklch(1 0 0 / 0.18);
+}
+
+.bbi-figure__pager-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.bbi-figure__pager-count {
+  padding: 0 4px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: oklch(1 0 0 / 0.9);
+}
+
+/* ——— 折叠动画:grid-template-rows 1fr→0fr 过渡(高度 auto 也能平滑) ———
+   折叠时舞台不卸载,只是高度归零 + 淡出,展开时 <img> 不需要重新请求。
+   不支持 grid 行过渡的老浏览器退化为即时切换,功能不受影响。
+   visibility 延迟到收起动画结束后才 hidden:折叠中的内容保持可见,
+   结束后内部按钮不再可被 Tab 聚焦;展开时立即恢复可见。 */
+
+.bbi-figure__collapse {
+  display: grid;
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transition:
+    grid-template-rows calc(var(--bbi-dur) * 1.25) var(--bbi-ease),
+    opacity var(--bbi-dur) var(--bbi-ease),
+    visibility 0s;
+}
+
+.bbi-figure__collapse[data-collapsed='1'] {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    grid-template-rows calc(var(--bbi-dur) * 1.25) var(--bbi-ease),
+    opacity var(--bbi-dur) var(--bbi-ease),
+    visibility 0s calc(var(--bbi-dur) * 1.25);
+}
+
+/* 收起时裁掉内容;overflow:hidden 同时建起 BFC,兜住子级 margin(状态行的上外边距) */
+.bbi-figure__collapse-inner {
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* ——— 折叠条:收起时替代整个舞台,职责只有「占位 + 展开」 ———
+   整条是一个 <button>,点击展开;生成中/出错在条上给状态但不放操作按钮。
+   折叠条是 v-if(无离场动画),靠入场动画与舞台收起的过渡衔接。 */
+
+.bbi-figure__bar {
+  display: flex;
+  animation: bbi-bar-in var(--bbi-dur) var(--bbi-ease);
+}
+
+/* 出现时轻微淡入下移 */
+@keyframes bbi-bar-in {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+}
+
+.bbi-figure__bar {
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 34px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--bbi-radius);
+  background: var(--bbi-surface-2);
+  color: var(--bbi-ink-muted);
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    color var(--bbi-dur) var(--bbi-ease),
+    background var(--bbi-dur) var(--bbi-ease);
+}
+
+.bbi-figure__bar:hover {
+  color: var(--bbi-ink);
+}
+
+.bbi-figure__bar:focus-visible {
+  outline: 2px solid var(--bbi-accent);
+  outline-offset: 1px;
+}
+
+.bbi-figure__bar-icon {
+  flex: 0 0 auto;
+  opacity: 0.75;
+}
+
+/* 主文案:长提示词截断成单行省略号 */
+.bbi-figure__bar-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bbi-figure__bar-text[data-error='1'] {
+  color: var(--bbi-danger);
+}
+
+.bbi-figure__bar-count {
+  flex: 0 0 auto;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.7;
+}
+
+.bbi-figure__bar-chevron {
+  flex: 0 0 auto;
+  opacity: 0.55;
+}
+
+/* 折叠条上的迷你 spinner(生成中),与舞台上同构只是更小 */
+.bbi-figure__bar-spin {
+  flex: 0 0 auto;
+  width: 13px;
+  height: 13px;
+  border: 2px solid color-mix(in srgb, var(--bbi-accent) 28%, transparent);
+  border-top-color: var(--bbi-accent);
+  border-radius: 50%;
+  animation: bbi-spin 0.8s linear infinite;
+}
+
+/* ——— 骨架屏(无图的生成中):微光扫过占位底,表示「在动」 ——— */
+
+.bbi-figure__skeleton {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  background: linear-gradient(
+    100deg,
+    transparent 20%,
+    color-mix(in srgb, var(--bbi-accent) 12%, transparent) 50%,
+    transparent 80%
+  );
+  background-size: 220% 100%;
+  animation: bbi-shimmer 1.6s var(--bbi-ease) infinite;
+}
+
+@keyframes bbi-shimmer {
+  from {
+    background-position: 120% 0;
+  }
+  to {
+    background-position: -120% 0;
+  }
+}
+
+/* ——— 状态行:仅出错 / 提示词已改时出现,平时零占位 ——— */
+
+.bbi-figure__status {
+  margin: 6px 2px 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--bbi-ink-muted);
+}
+
+.bbi-figure__status--error {
+  color: var(--bbi-danger);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.bbi-figure__status--warn {
+  color: var(--bbi-warning);
+}
+
+.bbi-figure__retry {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  margin-left: 8px;
+  padding: 0 10px;
+  border: 1px solid var(--bbi-line-strong);
+  border-radius: var(--bbi-radius-pill);
+  background: var(--bbi-surface);
+  color: var(--bbi-accent);
+  font-family: inherit;
+  font-size: 11.5px;
+  vertical-align: baseline;
+  cursor: pointer;
+  transition:
+    border-color var(--bbi-dur) var(--bbi-ease),
+    background var(--bbi-dur) var(--bbi-ease);
+}
+
+.bbi-figure__retry:hover {
+  border-color: var(--bbi-accent);
+  background: var(--bbi-accent-soft);
+}
+
+/* ——— 提示词面板:悬浮 文本按钮唤起 ———
+   复制按钮绝对定位而非与文本并排 flex:提示词是可换行长文本,
+   并排会让按钮跟着文本高度居中飘到中间去。 */
+
+.bbi-figure__prompt-box {
+  position: relative;
+  margin-top: 6px;
+}
+
+.bbi-figure__prompt-copy {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--bbi-line);
+  border-radius: var(--bbi-radius-pill);
+  /* 压在提示词之上,底色要盖住下面的文字 */
+  background: var(--bbi-surface);
+  color: var(--bbi-ink-muted);
+  cursor: pointer;
+  transition:
+    color var(--bbi-dur) var(--bbi-ease),
+    border-color var(--bbi-dur) var(--bbi-ease);
+}
+
+.bbi-figure__prompt-copy:hover {
+  color: var(--bbi-accent);
+  border-color: var(--bbi-accent);
+}
+
+.bbi-figure__prompt {
+  margin: 0;
+  /* 右侧留出复制按钮的位置(26 + 4×2),否则长 tag 会钻到按钮底下 */
+  padding: 9px 40px 9px 10px;
+  border-radius: var(--bbi-radius-sm);
+  background: var(--bbi-surface-2);
+  color: var(--bbi-ink-soft);
+  font-family: var(--bbi-font-mono);
+  font-size: 11.5px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  word-break: break-word;
+  /* 提示词要能选中复制 */
+  user-select: text;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.bbi-figure__prompt-nl {
+  display: block;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--bbi-line);
+  color: var(--bbi-ink-muted);
+  font-family: var(--bbi-font-sans);
+}
+
+.bbi-figure__prompt-negative {
+  color: var(--bbi-warning);
+}
+
+/* ——— 尊重减少动效 ——— */
+@media (prefers-reduced-motion: reduce) {
+  .bbi-figure__skeleton,
+  .bbi-figure__spin,
+  .bbi-figure__bar,
+  .bbi-figure__bar-spin {
+    animation: none;
+  }
+
+  /* 折叠动画豁免:visibility 不再延迟,收起立即隐藏 */
+  .bbi-figure__collapse,
+  .bbi-figure__collapse[data-collapsed='1'] {
+    transition: visibility 0s;
+  }
+
+  .bbi-figure__menu,
+  .bbi-figure__more,
+  .bbi-fab,
+  .bbi-figure__bar,
+  .bbi-figure__cancel,
+  .bbi-figure__generate,
+  .bbi-figure__retry,
+  .bbi-figure__prompt-copy {
+    transition: none;
+  }
+}
+`, qT = `/*
+ * 主题令牌(design tokens)— 柏宝绘 · 青瓷 × 纸墨
+ * 灵感:古籍的暖纸、深墨,与一抹青瓷(celadon-jade)点缀。
+ * 配色全部以 OKLCH 设计、感知均匀;所有文字对比度经 WCAG 2.1 校验:
+ *   正文 ≥ 4.5:1(AA),弱化文字与非文本 UI ≥ 3:1。
+ * 所有颜色/字体/尺寸都从这里取,组件不写死颜色。
+ * 切换主题 = 改根节点 [data-theme];未来自定义主题只需新增一套同名变量。
+ *
+ * 配色:黑金优雅 —— 深海军蓝(h≈264)× 琥珀金(h≈70),源自经典黑金方案。
+ * 金很亮,强调按钮上一律压「深 navy 字」(昼间用白字、金压暗),切勿白字配亮金。
+ */
+
+.bbi-root {
+  /* —— 字体:现代无衬线栈,优先国产现代字体,回退系统 —— */
+  --bbi-font-sans: 'MiSans', 'HarmonyOS Sans SC', 'PingFang SC', 'Microsoft YaHei',
+    -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Inter', system-ui, sans-serif;
+  --bbi-font-mono: 'SF Mono', 'JetBrains Mono', 'DejaVu Sans Mono', Menlo, Consolas, monospace;
+
+  /* —— 圆角:更大、更柔 —— */
+  --bbi-radius-win: 16px;
+  --bbi-radius: 10px;
+  --bbi-radius-sm: 8px;
+  --bbi-radius-pill: 999px;
+
+  /* —— 间距节奏 —— */
+  --bbi-gap: 16px;
+  --bbi-page-pad: clamp(20px, 4vw, 40px);
+
+  /* —— 尺寸 —— */
+  --bbi-win-max-w: 880px;
+  --bbi-win-max-h: 82vh;
+
+  /* —— 动效 —— */
+  --bbi-ease: cubic-bezier(0.22, 0.61, 0.36, 1);
+  --bbi-dur: 0.28s;
+}
+
+/* ========== 昼 · 象牙白 ==========
+   底色是暖中性象牙白;墨色取深海军蓝(与夜呼应),强调是压暗的金。
+   对比度(白底为基准):ink 16.0、ink-soft 7.1、ink-muted 3.6、accent 4.1。 */
+.bbi-root[data-theme='day'] {
+  --bbi-bg: oklch(0.97 0.004 90);
+  /* #f6f5f2 象牙白 */
+  --bbi-surface: oklch(1 0 0);
+  /* #ffffff 抬起面/卡片 */
+  --bbi-surface-2: oklch(0.945 0.006 90);
+  /* #eeede8 次级面/输入框 */
+  --bbi-ink: oklch(0.252 0.056 264);
+  /* #14213d 海军蓝墨 · 主文字 */
+  --bbi-ink-soft: oklch(0.46 0.04 264);
+  /* #4d586f 次级文字 */
+  --bbi-ink-muted: oklch(0.62 0.03 264);
+  /* #7d8699 弱化/占位 */
+  --bbi-accent: oklch(0.57 0.13 62);
+  /* #ac6304 深金 · 强调(白字 AA) */
+  --bbi-accent-soft: oklch(0.57 0.13 62 / 0.12);
+  --bbi-accent-ink: oklch(1 0 0);
+  /* #ffffff 强调上的文字 */
+  --bbi-line: oklch(0.91 0.005 90);
+  /* #e2e1de 细线 */
+  --bbi-line-strong: oklch(0.87 0.006 90);
+  /* #d6d4d0 */
+  --bbi-danger: oklch(0.52 0.18 25);
+  /* #ba2b2e 删除/警示(AA) */
+  --bbi-danger-soft: oklch(0.52 0.18 25 / 0.1);
+  --bbi-warning: oklch(0.55 0.1 75);
+  /* #936823 悬念/待办(AA) */
+  --bbi-warning-soft: oklch(0.55 0.1 75 / 0.12);
+  --bbi-overlay: oklch(0.252 0.056 264 / 0.34);
+  /* 遮罩 */
+  --bbi-shadow: 0 18px 48px -20px oklch(0.252 0.056 264 / 0.22),
+    0 4px 12px -6px oklch(0.252 0.056 264 / 0.1);
+}
+
+/* ========== 夜 · 海军黑 ==========
+   底色是深海军蓝(比纯黑更有层次、更高级),强调是明亮琥珀金,
+   金按钮上压深 navy 字。黑金优雅的标准用法,提气而不刺眼。
+   对比度(主底为基准):ink 15.3、ink-soft 8.2、ink-muted 4.4、accent 9.3。 */
+.bbi-root[data-theme='night'] {
+  --bbi-bg: #37353E;
+  --bbi-surface: #44444E;
+  --bbi-surface-2: #4E4D58;
+  --bbi-ink: #D3DAD9;
+  --bbi-ink-soft: #B0B5B4;
+  --bbi-ink-muted: #8E9392;
+  --bbi-accent: #76ABAE;
+  --bbi-accent-soft: #76ABAE26;
+  /* 15% opacity */
+  --bbi-accent-ink: #2C3536;
+  --bbi-line: #53525D;
+  --bbi-line-strong: #686774;
+  --bbi-danger: #D96B6B;
+  --bbi-danger-soft: #D96B6B26;
+  /* 15% opacity */
+  --bbi-warning: #D9B358;
+  --bbi-warning-soft: #D9B35826;
+  /* 15% opacity */
+  --bbi-overlay: #1F1E2499;
+  /* 60% opacity */
+  --bbi-shadow: 0 20px 56px -22px #000000A6, 0 4px 14px -8px #00000080;
+}
+
+/* ========== 粉彩 ==========
+   独立主题,不分昼夜。薰衣草粉纸底 + 玫瑰强调,梦幻而不失可读性。
+   梦幻的薰衣草/天蓝/婴儿粉太浅,只用于底/线/染色;文字与强调用够深的梅紫/玫瑰,
+   保证 WCAG AA。对比度(主底为基准):ink 10.5、ink-soft 5.3、ink-muted 3.2、accent 4.3。 */
+.bbi-root[data-theme='pastel'] {
+  --bbi-bg: oklch(0.975 0.012 330);
+  /* #fcf4fb 薰衣草粉纸 */
+  --bbi-surface: oklch(1 0 0);
+  /* #ffffff 抬起面/卡片 */
+  --bbi-surface-2: oklch(0.955 0.022 335);
+  /* #faebf6 次级面/输入框 */
+  --bbi-ink: oklch(0.36 0.09 330);
+  /* #572953 深梅紫 · 主文字 */
+  --bbi-ink-soft: oklch(0.52 0.08 330);
+  /* #83587f 次级文字 */
+  --bbi-ink-muted: oklch(0.64 0.07 330);
+  /* #a57da1 弱化/占位 */
+  --bbi-accent: #ffafcc;
+  /* #c4486d 玫瑰 · 强调(双用:底/文字均 AA) */
+  --bbi-accent-soft: oklch(0.58 0.16 5 / 0.12);
+  --bbi-accent-ink: oklch(1 0 0);
+  /* #ffffff 强调上的文字 */
+  --bbi-line: oklch(0.91 0.025 330);
+  /* #ebdce9 细线 */
+  --bbi-line-strong: oklch(0.86 0.035 335);
+  /* #e0c9da */
+  --bbi-danger: oklch(0.55 0.19 15);
+  /* #c72c4c 删除/警示(AA) */
+  --bbi-danger-soft: oklch(0.55 0.19 15 / 0.1);
+  --bbi-warning: oklch(0.62 0.12 70);
+  /* #b47825 悬念/待办(AA) */
+  --bbi-warning-soft: oklch(0.62 0.12 70 / 0.12);
+  --bbi-overlay: oklch(0.36 0.09 330 / 0.32);
+  /* 遮罩 */
+  --bbi-shadow: 0 18px 48px -20px oklch(0.45 0.15 350 / 0.3),
+    0 4px 12px -6px oklch(0.45 0.15 350 / 0.16);
+}
+
+/* 粉彩强调色是浅粉(#ffafcc),原生 accent-color 复选框会按浅底自动把勾翻成黑色。
+   仅在本主题下把复选框改为自绘:浅粉底 + 强制白色对勾。作用域限定 pastel,不影响其他主题。 */
+.bbi-root[data-theme='pastel'] .bbi-checkbox {
+  appearance: none;
+  -webkit-appearance: none;
+  border: 1.5px solid var(--bbi-line-strong);
+  border-radius: 4px;
+  background: var(--bbi-surface);
+}
+
+.bbi-root[data-theme='pastel'] .bbi-checkbox:checked {
+  border-color: var(--bbi-accent);
+  background-color: var(--bbi-accent);
+  /* 白色对勾,内联 SVG,与底色无关,不再受浏览器自动反色影响 */
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'><path d='M5 12.5 10 17.5 19 7'/></svg>");
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 14px;
+}
+
+/* ========== 绿色 ========== */
+.bbi-root[data-theme='green'] {
+  --bbi-bg: #F0F6F8;
+  /* Pale, misty lake blue */
+  --bbi-surface: #FFFFFF;
+  --bbi-surface-2: #E0EFE8;
+  /* Soft seafoam green for highlights */
+  --bbi-ink: #2C4A52;
+  /* Deep slate-teal for reading */
+  --bbi-ink-soft: #638289;
+  --bbi-ink-muted: #95AEB4;
+  --bbi-accent: #529E93;
+  /* Gentle blue-green aquamarine */
+  --bbi-accent-soft: #529E9326;
+  /* 15% opacity */
+  --bbi-accent-ink: #FFFFFF;
+  --bbi-line: #BFE3DF;
+  --bbi-line-strong: #8AC2BB;
+  --bbi-danger: #D47979;
+  /* Soft coral */
+  --bbi-danger-soft: #D4797926;
+  /* 15% opacity */
+  --bbi-warning: #D9B76B;
+  /* Warm sand */
+  --bbi-warning-soft: #D9B76B26;
+  /* 15% opacity */
+  --bbi-overlay: #2C4A5266;
+  /* 40% deep teal overlay */
+  --bbi-shadow: 0 20px 56px -22px #32646033, 0 4px 14px -8px #3264601A;
+}
+
+/* ========== 跟随 ST ==========
+   不定义自己的配色,而是从 SillyTavern 宿主主题的 --SmartTheme* 变量派生。
+   之所以可行:自定义属性是可继承属性,能穿透 shadow 边界;且 :host{all:initial}
+   的 \`all\` 简写不含自定义属性,故这些 ST 变量照常继承进来(见 base.css)。
+   ST 只给了少量基色,缺的 token 用 color-mix 从基色派生;每个 var() 都带回退值,
+   万一宿主没定义(理论上不会)也不至于塌成透明。
+   注:danger/warning ST 无语义色 → 用在明/暗底都可读的中性值;overlay 用中性深色遮罩,
+   不跟随 body 色,避免暗色主题下遮罩反而变浅。 */
+.bbi-root[data-theme='st'] {
+  --bbi-bg: var(--SmartThemeBlurTintColor, #f6f5f2);
+  --bbi-surface: var(--SmartThemeChatTintColor, #ffffff);
+  /* 次级面:面色掺一点主文字色,拉开与 surface 的层次(输入框/次级块) */
+  --bbi-surface-2: color-mix(in srgb, var(--SmartThemeChatTintColor, #fff) 92%, var(--SmartThemeBodyColor, #000));
+  --bbi-ink: var(--SmartThemeBodyColor, #14213d);
+  /* 次级/弱化文字:主文字向底色退让。EmColor 常年过淡,故用 body↔bg 混合更可控 */
+  --bbi-ink-soft: color-mix(in srgb, var(--SmartThemeBodyColor, #14213d) 72%, var(--SmartThemeBlurTintColor, #f6f5f2));
+  --bbi-ink-muted: color-mix(in srgb, var(--SmartThemeBodyColor, #14213d) 52%, var(--SmartThemeBlurTintColor, #f6f5f2));
+  --bbi-accent: var(--SmartThemeQuoteColor, #718cc1);
+  --bbi-accent-soft: color-mix(in srgb, var(--SmartThemeQuoteColor, #718cc1) 14%, transparent);
+  /* 强调上的文字:借界面底色反差(适配多数 ST 配色:深强调 × 浅底) */
+  --bbi-accent-ink: var(--SmartThemeBlurTintColor, #ffffff);
+  --bbi-line: var(--SmartThemeBorderColor, #cfbcbc);
+  --bbi-line-strong: color-mix(in srgb, var(--SmartThemeBorderColor, #cfbcbc) 70%, var(--SmartThemeBodyColor, #000));
+  --bbi-danger: #d96b6b;
+  --bbi-danger-soft: #d96b6b26;
+  /* 15% opacity */
+  --bbi-warning: #d9a441;
+  --bbi-warning-soft: #d9a44126;
+  /* 15% opacity */
+  --bbi-overlay: #00000073;
+  /* 45% 中性遮罩,不随 body 色反转 */
+  --bbi-shadow: 0 18px 48px -20px var(--SmartThemeShadowColor, #00000038),
+    0 4px 12px -6px var(--SmartThemeShadowColor, #0000001a);
+}`;
 let qa = null, Sm = null;
 function Zy() {
   return `${qT.replace(/\.bbi-root\[data-theme=('|")([a-z]+)\1\]/g, ":host([data-theme=$1$2$1])").replace(/\.bbi-root(?![\w[-])/g, ":host")}
@@ -23927,7 +24834,8 @@ const R6 = {
   "0.4.29+a1111.14": ["0.4.29+a1111.14：修 OpenAI 后端「拉取不到模型」——按服务端自报类型筛，URL 写错时给出可照做的提示", "根因一：图像模型不再只靠名字猜。端脑云（Cephalon）的 /models 把图像模型标成 model_type=picture，而 NanoBanana2 这种 id 里一个图像关键字都没有，旧版纯名字过滤会把它整条丢掉。现在优先读服务端自报的 model_type（picture / image）与 mode（image），没有这两个字段才退回名字关键字；服务端明确说是 language / video / reader / search 的，不再按名字瞎猜。", "真实数据核对：端脑云 39 个模型里，旧逻辑只认出 qwen-image-2.1-turbo 一个，新逻辑认出 NanoBanana2 与 qwen-image-2.1-turbo 两个，且 seedance-2.5（video）与 deepseek-v4.1-flash（language）正确排除。", "根因二：「Failed to fetch」不再原样丢给用户。地址少写或多写版本段时，请求会打到不带 CORS 头的 404 / 403 页面，浏览器于是把它报成网络错误，看起来像密钥错了。现在按候选地址依次尝试（已带 /v1 的只试一条，没带的自动补一次），仍失败时明确提示「这通常不是 Key 的问题」并给出端脑云的正确写法 https://cephalon.cloud/user-center/v1。", "新增手动模型兜底：清单拉不到、或服务端把图像模型标得莫名其妙时，可以直接手填模型名，回车或点「用这个」即生效，不必等清单。", "401 / 403 / 429 仍然直接抛出不换路径——鉴权与限流跟地址无关，换路径只会在多个错误间来回跳，反而更难定位。", "11 条新断言覆盖：服务端类型优先、language 不按名字猜、无类型退回关键字、mode=image、候选地址补 /v1、端脑云形状两个图像模型都认得、少写 /v1 自动补、路径全错时提示指向地址。"],
   "0.4.29+a1111.15": ["0.4.29+a1111.15：查明端脑云「Failed to fetch」的真因——它按 Origin 白名单拦跨域，必须走中继", "真因（已用真实请求逐项对比验证）：https://cephalon.cloud/user-center/v1/models 在不带 Origin 头时返回 200，带 Origin: https://cephalon.cloud 也返回 200，但只要 Origin 是任何别的值（tauri://localhost、http://tauri.localhost、http://127.0.0.1、https://evil.example.com……）一律回 403 空响应，且**不带任何 CORS 头**。浏览器跨域请求必然带 Origin，于是被拦成 TypeError: Failed to fetch——看起来像密钥错误，其实是服务端按来源拒绝。", "结论：这不是插件能绕过的（JS 无法让浏览器不发 Origin），必须用一个不带 Origin 的转发。交付包新增 relay/ 目录，两种现成实现：cloudflare-worker.js（免费、自带 https、两分钟部署）与 relay.py（自建 VPS/电脑，需放在 https 后面）。", "中继已实测：本地跑 relay.py，带 Origin: tauri://localhost 请求 /v1/models 返回 200 与 39 个模型（图像模型 qwen-image-2.1-turbo、NanoBanana2）；POST /v1/images/generations 返回真实的 401「api-key 无效，请检查」并带 Access-Control-Allow-Origin: * ——说明请求真的到了后端业务层，而不是被 WAF 拦在门外。", "报错文案改为按顺序列出三种成因：① 该站拒绝跨域调用（需中继）② 地址少写或多写版本段 ③ 明文 http 被 App 拦。以后遇到同类站点不用再猜。", "用中继时的填法：API 地址填中继地址加 /v1，例如 https://你的worker.workers.dev/v1，Key 照常填端脑云的。"],
   "0.4.31+a1111.13": ["0.4.31+a1111.13：合入上游柏宝绘 0.4.30 / 0.4.31，A1111（Nightmare）渠道与我们的提示词规范全部保留", "上游 0.4.31 三条（全部合入）：① 改善多人同框时紧身衣、丝袜等同类衣物容易串色；② 改善防串词误伤本人衣着、衣着有冲突却只排除瞳色；③ 改善三人同框时部分人物的衣着防串被漏掉。", "上游 0.4.30 四条（同时合入）：① 改善漫画衣着细节遗漏、角色没换装却越画越简略；② 新增锁定角色当前穿搭，后续漫画配图沿用直到解锁；③ 改善两人同框时衣服和发型串到对方身上。", "合并方式：上游只发布 dist 与 sourcemap，源码从 index.js.map 的 sourcesContent 还原（133 个文件）；以 0.4.29 为共同祖先对 26 个改动文件做三方合并，只有 autoTag/protocol.ts 一处真冲突——我们加的 evidence 字段与上游新增的 stateSourceLine 同时保留，其余自动合并。", "新增上游模块：src/comic/wardrobe.ts（穿搭锁定与按句精确补丁）、src/comic/characterExclusions.ts（角色级防串排除），由 comic/characters.ts 接入。", "一处为兼容编译目标改写：wardrobe.ts 原用 ES2023 的 findLastIndex 判定「同一件衣物出现多次即有歧义」，改为等价的出现次数判定，语义不变且不引入新的类型错误。", "本版不含 OpenAI 兼容渠道（上一轮已按要求回退），渠道仍是 NAI / ComfyUI / A1111。"],
-  "0.4.35+a1111.14": ["0.4.35+a1111.14：合入上游柏宝绘 0.4.32~0.4.35，A1111（Nightmare）渠道与提示词规范全部保留", "0.4.35：恢复漫画 NSFW 画面规则，改善提示词只写姿势、漏掉实际互动；改善多人互动的接触归属与取景，减少凭空补写的穿脱和裸露。", "0.4.34：当前穿搭能分别记住衣物款式与穿着状态，锁款式后仍随剧情更新；改善换装时旧衣细节残留、特写带入画外衣物；漫画统一使用 V2。", "0.4.33：修复推进正文后「当前造型」自动解锁、穿搭变回旧款；修复锁定新裤子后提示词仍夹带旧裤子。", "0.4.32：改善漫画穿脱换装连续性，穿回原衣保留款式材质配件；「当前造型」支持逐项锁定衣着/发型/瞳色；图片卡片支持一键重新生成提示词并出图。", "合并方式：上游仍只发 dist 与 sourcemap，源码从 index.js.map 的 sourcesContent 还原（134 个文件）；以 0.4.31 为共同祖先对 23 个改动文件三方合并。仅两处 CSS（floor/card.css、styles/theme.css）冲突，经核对我方与 0.4.31 基线零差异（我们从未改过样式），直接采用上游新版。", "新增上游模块：src/comic/appearanceLocks.ts（衣着/发型/瞳色逐项锁定），由 comic/plan.ts 接入。", "编译目标提升：上游开始使用 ES2023 的 findLast / findLastIndex，把 tsconfig lib 提到 ES2023（运行时是 Chrome 131，原生支持）。顺手把上一版为规避该限制而改写的 comic/wardrobe.ts 还原成上游原版，减少后续合并分歧。", "本版仍不含 OpenAI 兼容渠道，渠道是 NAI / ComfyUI / A1111。"]
+  "0.4.35+a1111.14": ["0.4.35+a1111.14：合入上游柏宝绘 0.4.32~0.4.35，A1111（Nightmare）渠道与提示词规范全部保留", "0.4.35：恢复漫画 NSFW 画面规则，改善提示词只写姿势、漏掉实际互动；改善多人互动的接触归属与取景，减少凭空补写的穿脱和裸露。", "0.4.34：当前穿搭能分别记住衣物款式与穿着状态，锁款式后仍随剧情更新；改善换装时旧衣细节残留、特写带入画外衣物；漫画统一使用 V2。", "0.4.33：修复推进正文后「当前造型」自动解锁、穿搭变回旧款；修复锁定新裤子后提示词仍夹带旧裤子。", "0.4.32：改善漫画穿脱换装连续性，穿回原衣保留款式材质配件；「当前造型」支持逐项锁定衣着/发型/瞳色；图片卡片支持一键重新生成提示词并出图。", "合并方式：上游仍只发 dist 与 sourcemap，源码从 index.js.map 的 sourcesContent 还原（134 个文件）；以 0.4.31 为共同祖先对 23 个改动文件三方合并。仅两处 CSS（floor/card.css、styles/theme.css）冲突，经核对我方与 0.4.31 基线零差异（我们从未改过样式），直接采用上游新版。", "新增上游模块：src/comic/appearanceLocks.ts（衣着/发型/瞳色逐项锁定），由 comic/plan.ts 接入。", "编译目标提升：上游开始使用 ES2023 的 findLast / findLastIndex，把 tsconfig lib 提到 ES2023（运行时是 Chrome 131，原生支持）。顺手把上一版为规避该限制而改写的 comic/wardrobe.ts 还原成上游原版，减少后续合并分歧。", "本版仍不含 OpenAI 兼容渠道，渠道是 NAI / ComfyUI / A1111。"],
+  "0.4.35+a1111.15": ["0.4.35+a1111.15：修「出图不适配屏幕」——上一版把上游 CSS 写成了 sourcemap 的模块包装，卡片样式整块失效", '根因：上游只发 dist/index.js.map，源码从 sourcesContent 还原；但 map 里存的是经 vite ?raw 转换后的模块，形如 export default "/* css */"。上一版把这段原样存成了 src/floor/card.css 与 src/styles/theme.css，于是 import cardCss from "card.css?raw" 拿到的是字面量而不是样式——卡片没有宽高约束，图片按原始像素铺开。', "修法：把两个文件解包回真实 CSS（card.css 684 行、theme.css 225 行），从构建产物的 dist/index.js 里已确认含 .bbi-figure__img 与 --bbi-figure-max-h 等规则。", "加了 9 条回归护栏：三个样式文件不得以 export default 开头、必须有实质内容，且 card.css 必须含 .bbi-figure__img 与 --bbi-figure-max-h，theme.css 必须含 --bbi- 令牌。以后再从 sourcemap 还原 CSS 出错会被测试直接拦住。"]
 }, Ro = Ri, D6 = "https://raw.githubusercontent.com/stilljy-commits/ST-BaiBai-Image/main/manifest.json", Rc = R6;
 function V6() {
   const e = Rc[Ro];
@@ -26427,7 +27335,7 @@ async function N1(e = 0) {
     try {
       await GS(), PO(), z$(), lA(), yC(), aI(), QV(), JS(), Lr(), ot(() => [b.enabled, b.autoTag.enabled, b.autoTag.streamGen, b.autoTag.minImages, b.autoTag.maxImages], () => {
         Lr(), (!b.enabled || !b.autoTag.enabled || !b.autoTag.streamGen) && kf();
-      }), ot(() => [b.enabled, b.autoTag.enabled, b.autoTag.streamGen, b.autoTag.streamPreview, b.autoTag.streamInlinePreview, b.ui.imageDisplaySize], vI), bB(), Bu(), console.log("[柏宝绘] 已加载 v0.4.35+a1111.14,设置已同步");
+      }), ot(() => [b.enabled, b.autoTag.enabled, b.autoTag.streamGen, b.autoTag.streamPreview, b.autoTag.streamInlinePreview, b.ui.imageDisplaySize], vI), bB(), Bu(), console.log("[柏宝绘] 已加载 v0.4.35+a1111.15,设置已同步");
     } catch (t) {
       console.error("[柏宝绘] 设置载入失败", t);
     }
