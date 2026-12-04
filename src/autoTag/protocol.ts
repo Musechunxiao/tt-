@@ -4,7 +4,7 @@ import type { TargetSegment } from '@/autoTag/clean';
 import { parseVisualState, type VisualState } from '@/autoTag/visualArchive';
 import { FORBIDDEN_SUBTAG, serializeImageTag } from '@/st/imageTagRegex';
 import { readComicCosplay, type ComicCosplay } from '@/comic/costume';
-import { parseWardrobePatch, type WardrobePatch } from '@/comic/wardrobe';
+import { parseWardrobePatch, parseWardrobeWear, withoutWearRemovals, type WardrobePatch, type WardrobeWear } from '@/comic/wardrobe';
 import {
   CHAR_TAG_FIELDS,
   type CharTagField,
@@ -22,6 +22,7 @@ export interface ImageCharacterPrompt {
   wardrobe?: string;
   outfitView?: string;
   wardrobePatch?: WardrobePatch;
+  wear?: WardrobeWear;
   cosplay?: ComicCosplay|null;
   panel?: string;
   clothingVisible?: boolean;
@@ -75,6 +76,7 @@ export interface ComicInteraction {
 
 export interface ImagePlan {
   images: ImageInsertion[];
+  visualState?: VisualState;
   /** AI 报告的角色库变更(建档/字段更新);调用方负责落库。 */
   changes: CharChange[];
 }
@@ -219,6 +221,8 @@ function sanitizeCharacters(value: unknown, imageIndex: number): ImageCharacterP
       const wardrobePatch = parseWardrobePatch(item.wardrobePatch);
       if (wardrobePatch && Object.entries(wardrobePatch).every(([from, to]) =>
         !FORBIDDEN_SUBTAG.test(from) && (to === null || !FORBIDDEN_SUBTAG.test(to)))) optional.wardrobePatch = wardrobePatch;
+      const wear = parseWardrobeWear(item.wear);
+      if (wear) optional.wear = item.wardrobePatch != null && !optional.wardrobePatch && optional.wardrobe === undefined ? withoutWearRemovals(wear) : wear;
       if(typeof item.clothingVisible==='boolean')optional.clothingVisible=item.clothingVisible;
       const cosplay=readComicCosplay(item.cosplay);if(item.cosplay===null||cosplay)optional.cosplay=item.cosplay===null?null:cosplay;
       if (name && tag) characters.push({ name, tag, nl, ...optional });
@@ -320,9 +324,11 @@ export function parseImagePlan(
     );
   }
 
+  const visualState = parseVisualState(parsed.visualState);
   return {
     images: limitedImages,
     changes: parseChanges(parsed.changes, positions),
+    ...(visualState ? { visualState } : {}),
   };
 }
 
