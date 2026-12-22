@@ -3,13 +3,15 @@
   "loading_order": 100,
   "requires": [],
   "optional": [],
-  "js": "dist/index.js?ver=0.4.35+a1111.16",
+  "js": "dist/index.js?ver=0.4.35+a1111.17",
   "author": "柏柏",
-  "version": "0.4.35+a1111.16",
+  "version": "0.4.35+a1111.17",
   "homePage": "https://github.com/stilljy-commits/ST-BaiBai-Image",
   "auto_update": false,
   "minimum_client_version": "1.12.13",
   "release_notes": [
+    "自动画面描述统一要求忠实英文，保留人名、技术标识与可见原文；不覆盖用户自定义规范。",
+    "Metheus 默认不再追加 avoid 负面文字，需明确勾选开启。手机推荐服务端转发，直连兼容原生 RGB SSE；两种传输均保留 Metheus 内容策略。",
     "移除旧版 Anima、SDXL 及动漫 SDXL 的提示词规范、套词/尺寸/速度预设与底模族选择；历史旧字段在设置归一化时不再保留。",
     "新增仅供 Metheus Local API 使用的 MOSS-Image 提示词规范与自查：普通画面优先连贯 caption，也可使用有序 tag 序列；官方实验性 Layout JSON 尚未接入自动配图。NAI 继续读取自己的独立规范，互不拼接。",
     "模型说明根据 OpenMOSS/MOSS-Image 一手文档整理；Metheus 中的“MOSS”按 MOSS-Image 处理，若指不同模型需再核对其版本文档。"

@@ -87,11 +87,13 @@ test('settings hydration drops retired preset data and keeps user values', () =>
   assert.equal(api.a1111Defaults().apiFlavor, 'a1111');
   assert.equal(api.a1111Defaults().url, 'http://127.0.0.1:8820');
   assert.equal(api.a1111Defaults().negativePrompt, 'lowres, bad anatomy, worst quality, low quality');
+  assert.equal(api.a1111Defaults().metheusAppendNegative, false);
 
   assert.equal(settings.a1111.apiFlavor, 'a1111');
   assert.equal(settings.a1111.url, 'http://a1111.example:7861');
   assert.equal(settings.a1111.auth, 'user:token');
   assert.equal(settings.a1111.negativePrompt, 'lowres, bad anatomy, worst quality, low quality');
+  assert.equal(settings.a1111.metheusAppendNegative, false, 'older saved settings migrate to opt-out');
   assert.equal(settings.webui.url, 'http://webui.example:8081');
   assert.equal(settings.webui.qualityTags, 'webui quality prefix');
   assert.equal(settings.webui.portraitSize, '700×1000');
@@ -113,12 +115,19 @@ test('settings hydration drops retired preset data and keeps user values', () =>
   }
 });
 
+test('Metheus best-effort negative migration preserves explicit user choice', () => {
+  const defaults = api.a1111Defaults();
+  assert.equal(api.normalizeA1111({}, defaults).metheusAppendNegative, false);
+  assert.equal(api.normalizeA1111({ metheusAppendNegative: true }, defaults).metheusAppendNegative, true);
+});
+
 test('Metheus payload contains only supported fields and preserves prompt bytes', () => {
   const conn = {
     ...api.a1111Defaults(),
     apiFlavor: 'metheus',
     qualityTags: '高质量',
     negativePrompt: 'bad anatomy',
+    metheusAppendNegative: true,
     metheusLoraSpec: '绘画风格@0.8',
   };
   const caption = '雨夜中的小雪\n她说：“灯亮了。”\\n画面上的字';

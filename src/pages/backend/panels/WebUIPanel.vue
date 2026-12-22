@@ -226,6 +226,7 @@ function onApiFlavorChange() {
           </select>
           <p v-if="isMetheus" class="bbi-field-hint">
             只发送提示词、尺寸、步数、种子和可选 LoRA；不会发送 A1111 的 CFG、采样器、调度器或模型覆盖字段。
+            服务端转发使用 Metheus 的 <code>/sdapi/v1/txt2img</code>，页面直连使用原生 <code>/generate</code> SSE。
             Metheus → Settings → Local picture API 需先开启。127.0.0.1 同机使用不需要开启 LAN。
           </p>
           <p v-else class="bbi-field-hint">
@@ -282,9 +283,13 @@ function onApiFlavorChange() {
           </div>
           <select class="bbi-input bbi-select" v-model="settings.a1111.mode" @change="clearTest">
             <option value="server">酒馆服务端转发 /api/sd(手机推荐)</option>
-            <option value="direct">页面直连 /sdapi/v1</option>
+            <option value="direct">{{ isMetheus ? '页面直连 /generate SSE' : '页面直连 /sdapi/v1' }}</option>
           </select>
-          <p class="bbi-field-hint">
+          <p v-if="isMetheus" class="bbi-field-hint">
+            TT Android 正式版可能拦截页面直连的明文 HTTP，手机同机优先用服务端转发；不会自动切换传输方式或重复提交出图。
+            两条接口在 Metheus v0.12.1 共用生成与内容策略；其他版本需确认接口支持。
+          </p>
+          <p v-else class="bbi-field-hint">
             选「直连」需要服务端允许浏览器页面访问(跨域),且宿主放行明文 http;连不上时会自动再试另一种方式。
           </p>
         </div>
@@ -523,13 +528,17 @@ function onApiFlavorChange() {
 
         <div class="bbi-field">
           <div class="bbi-field-head">
-            <span class="bbi-field-label">{{ isMetheus ? '负面提示（best-effort）' : '默认负面提示词' }}</span>
+            <span class="bbi-field-label">{{ isMetheus ? '负面提示（可选 best-effort）' : '默认负面提示词' }}</span>
           </div>
           <input class="bbi-input" type="text" v-model="settings.a1111.negativePrompt" placeholder="lowres, bad anatomy, worst quality, low quality" spellcheck="false" />
           <p v-if="isMetheus" class="bbi-field-hint">
-            Metheus 没有独立负面 conditioning；柏宝绘会把它作为 <code>avoid: …</code> 文字合入正向提示词，效果由模型自行理解，不能等同 A1111 负面词。
+            Metheus 没有独立负面 conditioning；默认不把这段文字合入 prompt，以保证手写提示词与 Metheus 原生输入一致。
           </p>
           <p v-else class="bbi-field-hint">会与每个画面的动态负面词合并。</p>
+          <label v-if="isMetheus" class="bbi-checkbox-row">
+            <input type="checkbox" v-model="settings.a1111.metheusAppendNegative" />
+            <span>将面板/画面 negative 作为 <code>avoid: …</code> 文字追加（会改变正向 prompt）</span>
+          </label>
         </div>
       </Collapsible>
     </div>
@@ -561,6 +570,14 @@ function onApiFlavorChange() {
   gap: 4px;
   font-size: 12px;
   color: var(--bbi-accent);
+}
+.bbi-checkbox-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: 12px;
+  line-height: 1.45;
 }
 .conn-use {
   margin-right: auto;

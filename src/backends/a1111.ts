@@ -1,14 +1,15 @@
 /**
  * A1111 / Nightmare 出图后端。
  *
- * 两种传输:
+ * A1111-compatible 两种传输:
  * - server(默认):POST 同源 `/api/sd/*`,由宿主(TauriTavern 等)的 Rust/服务端代发。
- *   安卓 WebView 的明文网络策略、CORS、局域网访问开关统统与页面无关,手机同机直连唯一可靠路径。
+ *   Android WebView 的明文网络策略与 CORS 不作用于页面请求；手机同机优先使用此路径。
  * - direct:页面直接 fetch `http://host:port/sdapi/v1/*`。需要服务端允许浏览器页面(跨域)
  *   且宿主允许明文 http;桌面 SillyTavern + 同机 A1111 时最直接。
  *
- * 两种传输模式都走 `/sdapi/v1/txt2img`,图片回 images[0] 的完整 PNG base64。
- * Metheus 通过单独的 API flavor 使用精简字段集,不冒充完整 A1111。
+ * A1111 两种传输模式都走 `/sdapi/v1/txt2img`,图片回 images[0] 的完整 PNG base64。
+ * Metheus 通过单独的 API flavor 使用精简字段集；server 走同语义的 `/sdapi/v1/txt2img`,
+ * direct 走原生 `/generate` SSE，不冒充完整 A1111。
  */
 
 import { parseSize, pickSize, type ImageSize, type Orientation } from '@/backends/size';
@@ -51,6 +52,8 @@ export interface A1111Settings {
   qualityTags: string;
   /** 负面提示词。 */
   negativePrompt: string;
+  /** Metheus has no negative-conditioning channel; opt in to appending `avoid:` text. */
+  metheusAppendNegative: boolean;
   /**
    * LoRA 清单,每行 `文件名@权重`(如 `dmd2_sdxl_4step_lora.safetensors@1.0`)。
    *
@@ -136,6 +139,7 @@ export function a1111Defaults(): A1111Settings {
     cfg: 6,
     qualityTags: '',
     negativePrompt: 'lowres, bad anatomy, worst quality, low quality',
+    metheusAppendNegative: false,
     loraSpec: '',
     metheusLoraSpec: '',
     loraNames: [...A1111_KNOWN_LORAS],
@@ -189,6 +193,9 @@ export function normalizeA1111(raw: unknown, d: A1111Settings): A1111Settings {
       ? r.loraExtraNames.filter((n): n is string => typeof n === 'string' && !!n.trim())
       : d.loraExtraNames,
     negativePrompt: text(r.negativePrompt, d.negativePrompt),
+    metheusAppendNegative: typeof r.metheusAppendNegative === 'boolean'
+      ? r.metheusAppendNegative
+      : d.metheusAppendNegative,
     portraitSize: text(r.portraitSize, d.portraitSize) || d.portraitSize,
     landscapeSize: text(r.landscapeSize, d.landscapeSize) || d.landscapeSize,
   };
@@ -317,8 +324,11 @@ async function probeServer(conn: A1111Settings, signal?: AbortSignal): Promise<R
   });
 }
 
-/** direct 模式探测:GET /sdapi/v1/options,顺带能读到当前 checkpoint。 */
+/** direct 模式探测:A1111 用 options,Metheus 用健康检查。 */
 async function probeDirect(conn: A1111Settings, signal?: AbortSignal): Promise<Response> {
+  if (normalizeA1111ApiFlavor(conn.apiFlavor) === 'metheus') {
+    return fetch(`${a1111Base(conn)}/health`, { headers: { Accept: 'application/json' }, signal });
+  }
   return fetch(`${a1111Base(conn)}/sdapi/v1/options`, {
     headers: { Accept: 'application/json', ...authHeader(conn) },
     signal,
@@ -328,11 +338,20 @@ async function probeDirect(conn: A1111Settings, signal?: AbortSignal): Promise<R
 /**
  * 解析出**真的能用**的传输模式。
  *
- * 用户多半不知道自己这套酒馆跑在 TauriTavern 里还是浏览器里,所以两种都试:
- * 先试配置里的,拿不到再试另一种。两边都失败时把两条错误都带上,免得用户
- * 只看到「连接失败」而去猜。
+ * A1111-compatible 用户多半不知道酒馆跑在 TauriTavern 还是浏览器里,因此先试配置,
+ * 再尝试另一种。Metheus 则严格尊重用户选定的同语义传输,避免被 WebView 策略
+ * 误导切换或在生成后重复提交。
  */
 async function resolveMode(conn: A1111Settings, signal?: AbortSignal): Promise<A1111Mode> {
+  // Metheus v0.12.1 shares parse()/begin() between its SSE and A1111 JSON
+  // routes. Honor the selected transport: TT's native proxy can reach local
+  // HTTP even when Android's WebView cannot. Never resubmit via another route.
+  if (normalizeA1111ApiFlavor(conn.apiFlavor) === 'metheus') {
+    const mode = normalizeA1111Mode(conn.mode);
+    const response = mode === 'server' ? await probeServer(conn, signal) : await probeDirect(conn, signal);
+    if (!response.ok) throw await readError(response, `Metheus ${mode === 'server' ? '服务端转发' : '直连'}`);
+    return mode;
+  }
   const order: A1111Mode[] = conn.mode === 'direct' ? ['direct', 'server'] : ['server', 'direct'];
   const attempts: Attempt[] = [];
   for (const mode of order) {
@@ -586,9 +605,9 @@ export function composeA1111Negative(conn: A1111Settings, input: A1111GenInput):
   return [conn.negativePrompt.trim(), (input.negative ?? '').trim()].filter(Boolean).join(', ');
 }
 
-/** Metheus has no negative-conditioning field; keep the limitation visible in prompt text. */
+/** Metheus has no negative-conditioning field; append textual avoidance only by explicit opt-in. */
 export function composeMetheusPrompt(conn: A1111Settings, input: A1111GenInput): string {
-  const negative = composeA1111Negative(conn, input);
+  const negative = conn.metheusAppendNegative ? composeA1111Negative(conn, input) : '';
   return [
     conn.qualityTags.trim(),
     input.prompt.trim(),
@@ -745,6 +764,102 @@ export function assertPngBase64(base64: string, label: string): { width: number;
   if (!ended) throw new Error(`${label}:PNG 缺少 IEND 结束块(数据不完整)`);
   if (pos !== bytes.length) throw new Error(`${label}:PNG IEND 之后存在多余数据`);
   return { width, height };
+}
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = '';
+  const chunk = 0x8000;
+  for (let offset = 0; offset < bytes.length; offset += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(offset, Math.min(offset + chunk, bytes.length)));
+  }
+  return btoa(binary);
+}
+
+function appendBytes(target: number[], bytes: Uint8Array): void {
+  for (const byte of bytes) target.push(byte);
+}
+
+function pngChunk(type: string, data: Uint8Array): Uint8Array {
+  const bytes = new Uint8Array(8 + data.length + 4);
+  bytes.set(new TextEncoder().encode(type), 4);
+  bytes.set(data, 8);
+  const crc = crc32(bytes, 4, 8 + data.length);
+  bytes[0] = (data.length >>> 24) & 0xff;
+  bytes[1] = (data.length >>> 16) & 0xff;
+  bytes[2] = (data.length >>> 8) & 0xff;
+  bytes[3] = data.length & 0xff;
+  bytes[8 + data.length] = (crc >>> 24) & 0xff;
+  bytes[9 + data.length] = (crc >>> 16) & 0xff;
+  bytes[10 + data.length] = (crc >>> 8) & 0xff;
+  bytes[11 + data.length] = crc & 0xff;
+  return bytes;
+}
+
+/** Convert Metheus Local Dream's raw RGB SSE payload into the PNG used by the host. */
+function rgbBase64ToPngBase64(base64: string, width: number, height: number, label: string): string {
+  if (!Number.isInteger(width) || !Number.isInteger(height) || width <= 0 || height <= 0) {
+    throw new Error(`${label}:RGB 尺寸非法`);
+  }
+  const raw = atob(base64.replace(/^data:[^;]+;base64,/i, ''));
+  const expected = width * height * 3;
+  if (raw.length !== expected) throw new Error(`${label}:RGB 图片数据长度与尺寸不符`);
+  const scanlines = new Uint8Array((width * 3 + 1) * height);
+  for (let row = 0; row < height; row++) {
+    const source = row * width * 3;
+    const target = row * (width * 3 + 1);
+    scanlines[target] = 0;
+    for (let index = 0; index < width * 3; index++) scanlines[target + 1 + index] = raw.charCodeAt(source + index);
+  }
+  const zlib: number[] = [0x78, 0x01];
+  let offset = 0;
+  while (offset < scanlines.length) {
+    const length = Math.min(0xffff, scanlines.length - offset);
+    const final = offset + length === scanlines.length ? 1 : 0;
+    zlib.push(final, length & 0xff, (length >>> 8) & 0xff, (~length) & 0xff, ((~length) >>> 8) & 0xff);
+    for (let index = 0; index < length; index++) zlib.push(scanlines[offset + index]);
+    offset += length;
+  }
+  let a = 1;
+  let b = 0;
+  for (const byte of scanlines) {
+    a = (a + byte) % 65521;
+    b = (b + a) % 65521;
+  }
+  zlib.push((b >>> 8) & 0xff, b & 0xff, (a >>> 8) & 0xff, a & 0xff);
+  const ihdr = new Uint8Array(13);
+  ihdr[0] = (width >>> 24) & 0xff; ihdr[1] = (width >>> 16) & 0xff; ihdr[2] = (width >>> 8) & 0xff; ihdr[3] = width & 0xff;
+  ihdr[4] = (height >>> 24) & 0xff; ihdr[5] = (height >>> 16) & 0xff; ihdr[6] = (height >>> 8) & 0xff; ihdr[7] = height & 0xff;
+  ihdr[8] = 8; ihdr[9] = 2;
+  const png: number[] = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+  appendBytes(png, pngChunk('IHDR', ihdr));
+  appendBytes(png, pngChunk('IDAT', Uint8Array.from(zlib)));
+  appendBytes(png, pngChunk('IEND', new Uint8Array()));
+  return bytesToBase64(Uint8Array.from(png));
+}
+
+interface MetheusComplete {
+  image?: unknown;
+  format?: unknown;
+  width?: unknown;
+  height?: unknown;
+  seed?: unknown;
+}
+
+function parseMetheusSse(text: string, label: string): MetheusComplete {
+  const events = text.split(/\r?\n/)
+    .filter(line => line.startsWith('data:'))
+    .map(line => line.slice(5).trim())
+    .filter(Boolean);
+  for (let index = events.length - 1; index >= 0; index--) {
+    try {
+      const event = JSON.parse(events[index]) as MetheusComplete & { type?: unknown; message?: unknown; error?: unknown };
+      if (event.type === 'error') throw new Error(`${label}:${String(event.message ?? event.error ?? 'Metheus 生成失败')}`);
+      if (event.type === 'complete') return event;
+    } catch (error) {
+      if (error instanceof Error && error.message.startsWith(`${label}:`)) throw error;
+    }
+  }
+  throw new Error(`${label}:Metheus 没有返回 complete 图片事件`);
 }
 
 function parseSeed(info: unknown): number | null {
@@ -906,13 +1021,24 @@ async function sendA1111Once(
 ): Promise<A1111GenOutput> {
   const payload = buildA1111Payload(conn, input);
   const mode = await resolveMode(conn, signal);
-  const endpoint = mode === 'server' ? `${SERVER_BASE}/generate` : `${a1111Base(conn)}/sdapi/v1/txt2img`;
+  const isMetheus = normalizeA1111ApiFlavor(conn.apiFlavor) === 'metheus';
+  const isMetheusNative = isMetheus && mode === 'direct';
+  const endpoint = mode === 'server'
+    ? `${SERVER_BASE}/generate`
+    : `${a1111Base(conn)}${isMetheusNative ? '/generate' : '/sdapi/v1/txt2img'}`;
   const init: RequestInit =
     mode === 'server'
       ? {
           method: 'POST',
           headers: serverHeaders(),
           body: JSON.stringify({ url: a1111Base(conn), auth: apiAuthValue(conn), ...payload }),
+          signal,
+        }
+      : isMetheusNative
+      ? {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream, application/json' },
+          body: JSON.stringify(payload),
           signal,
         }
       : {
@@ -923,33 +1049,49 @@ async function sendA1111Once(
         };
 
   if (signal?.aborted) throw abortError(signal);
-  const isMetheusDirect = mode === 'direct' && normalizeA1111ApiFlavor(conn.apiFlavor) === 'metheus';
   const onAbort = () => {
-    if (isMetheusDirect) interruptMetheus(conn);
+    if (isMetheusNative) interruptMetheus(conn);
   };
   signal?.addEventListener('abort', onAbort, { once: true });
   let response: Response;
+  let text: string;
   try {
     response = await fetch(endpoint, init);
+    if (!response.ok) throw await readError(response, '出图');
+    text = await response.text();
   } finally {
     signal?.removeEventListener('abort', onAbort);
   }
-  if (!response.ok) throw await readError(response, '出图');
-
-  const text = await response.text();
-  let data: { images?: unknown; info?: unknown };
-  try {
-    data = JSON.parse(text) as { images?: unknown; info?: unknown };
-  } catch {
-    throw new Error('出图接口返回的不是合法 JSON');
+  let base64 = '';
+  let actualSeed: number | null = null;
+  let imageDimensions: { width: number; height: number };
+  if (isMetheusNative) {
+    const event = parseMetheusSse(text, 'Metheus 出图');
+    if (typeof event.image !== 'string') throw new Error('Metheus 出图:complete 事件缺少图片数据');
+    const width = typeof event.width === 'number' ? Math.trunc(event.width) : 0;
+    const height = typeof event.height === 'number' ? Math.trunc(event.height) : 0;
+    if (event.format === 'rgb' || event.format === 'raw') {
+      base64 = rgbBase64ToPngBase64(event.image, width, height, 'Metheus 出图');
+    } else {
+      base64 = event.image.replace(/^data:image\/[a-z+.-]+;base64,/i, '');
+    }
+    actualSeed = typeof event.seed === 'number' && Number.isFinite(event.seed) ? event.seed : null;
+    imageDimensions = assertPngBase64(base64, 'Metheus 出图');
+  } else {
+    let data: { images?: unknown; info?: unknown };
+    try {
+      data = JSON.parse(text) as { images?: unknown; info?: unknown };
+    } catch {
+      throw new Error('出图接口返回的不是合法 JSON');
+    }
+    const first = Array.isArray(data.images) ? data.images[0] : undefined;
+    base64 = typeof first === 'string' ? first.replace(/^data:image\/[a-z+.-]+;base64,/i, '') : '';
+    actualSeed = parseSeed(data.info);
+    imageDimensions = assertPngBase64(base64, '出图');
   }
-  const first = Array.isArray(data.images) ? data.images[0] : undefined;
-  const base64 = typeof first === 'string' ? first.replace(/^data:image\/[a-z+.-]+;base64,/i, '') : '';
-  const imageDimensions = assertPngBase64(base64, '出图');
 
   const size = a1111Size(conn, input.size);
-  const isMetheus = normalizeA1111ApiFlavor(conn.apiFlavor) === 'metheus';
-  const actualSeed = parseSeed(data.info) ?? input.seed;
+  actualSeed ??= input.seed;
   return {
     result: {
       url: `data:image/png;base64,${base64}`,

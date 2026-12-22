@@ -629,7 +629,7 @@ tag（JSON 的 tag 键）：danbooru 短 tag——英文小写、逗号分隔的
    架空世界可以采用原创或混合风格，但必须内部统一，不得随意堆叠相互冲突的文明元素；连续场景中保持同一套视觉判断。丰富画面优先依靠镜头、构图、光线、色调和有依据的具体细节，而不是把 hanfu、wuxia、ancient chinese architecture 等相关词机械堆进每张图。
 
 3. 角色的固定事实（性别、发色发型、瞳色、体型、标志性特征）——**严格按给定信息，不得发挥**。
-   出现在【角色固定外貌库】里的角色，直接照抄库中该角色的字段值写进 tag/nl，用词一字不改（库里写 long black hair 就写 long black hair，不要换成 black long hair 或自行加词）；未建档角色按角色参考/角色设定写，都没有才可少量补基础特征。
+   出现在【角色固定外貌库】里的角色，字段描述忠实翻译为英文后写进 tag/nl；已经是英文的值逐字保留（库里写 long black hair 就写 long black hair），不得增删或改变外貌事实；人名与技术标识原样保留。未建档角色按角色参考/角色设定写，都没有才可少量补基础特征。
 
 4. 剧情事实（在场人物、动作、事件、关键道具）——**严格以正文为准，不得编造**。
    不得加入正文未发生的人物、动作或情节；人数必须与正文一致。
@@ -718,7 +718,7 @@ NAI 对 danbooru 体系理解最好：人物多的画面务必写清数量 tag�
    架空世界可以采用原创或混合风格，但必须内部统一，不得随意堆叠相互冲突的文明元素；连续场景中保持同一套视觉判断。丰富画面优先依靠镜头、构图、光线、色调和有依据的具体细节，而不是把 hanfu、wuxia、ancient chinese architecture 等相关词机械堆进每张图。
 
 3. 角色的固定事实（性别、发色发型、瞳色、体型、标志性特征）——**严格按给定信息，不得发挥**。
-   出现在【角色固定外貌库】里的角色，直接照抄库中该角色的字段值写进 tag/nl，用词一字不改（库里写 long black hair 就写 long black hair，不要换成 black long hair 或自行加词）；未建档角色按角色参考/角色设定写，都没有才可少量补基础特征。
+   出现在【角色固定外貌库】里的角色，字段描述忠实翻译为英文后写进 tag/nl；已经是英文的值逐字保留（库里写 long black hair 就写 long black hair），不得增删或改变外貌事实；人名与技术标识原样保留。未建档角色按角色参考/角色设定写，都没有才可少量补基础特征。
 
 4. 剧情事实（在场人物、动作、事件、关键道具）——**严格以正文为准，不得编造**。
    不得加入正文未发生的人物、动作或情节；人数必须与正文一致。
@@ -955,7 +955,7 @@ V5 的一张图 = 一个 Base 块 + 每个本图可见的个体角色各一块�
   size：<portrait / landscape>
 
 ■ P<编号>｜<角色名或正文指称>（每个本图可见的个体角色各写一块；【一次性】角色用正文的指称原词作块名）
-  固定外貌：<【已建档】【本次建档】照抄库中/刚建档的字段；【一次性】按世界观一次性补全，至少含性别、发色发型、瞳色。1girl/1boy 一律转成 girl/boy>
+  固定外貌：<【已建档】【本次建档】忠实保留库中/刚建档的外貌事实，并把描述写成英文；已有英文 tag 原样保留。【一次性】按世界观一次性补全，至少含性别、发色发型、瞳色。1girl/1boy 一律转成 girl/boy>
   可见服装：<本景别看得见的部件，逐件写全>
   表情：<一个标准 danbooru 词>
   视线：<一个标准 danbooru 词>
@@ -1017,7 +1017,7 @@ Character Prompt rules:
 4. For an explicit NSFW scene. Do not rely on vague tags such as nsfw, nude, or sex: name each actually visible, action-relevant anatomical feature or genital in the owning character's tag, such as breasts, nipples, penis, pussy, anus, or testicles. Do not claim fully covered or out-of-frame anatomy is visible.
 5. Put the shared sexual act and overall contact in Base. Use source# / target# / mutual# tags in Character Prompts when they clarify who acts, which body part is involved, and who or what receives the action. The tags must describe the exact visible contact rather than euphemize it.
 {{#nl}}6. nl uses English natural language for the same character's appearance, outfit, action, facing, interaction, visible anatomy, and approximate position. It may add relationship or spatial detail but must not conflict with tag.{{/nl}}{{^nl}}6. This output is tag-only: write no nl key anywhere, neither in Base nor in any Character Prompt. Everything rule 1 lists for a character — including facing, interaction, and necessary relative position — must be carried by that character's own tag; clarify who acts on whom with source# / target# / mutual# tags (rules 5 and 8).{{/nl}}
-7. For characters in the fixed appearance library, copy the library Tag fields into that character's tag, keeping the fandom identity tag (fields.fandom) first. Keep appearance wording verbatim, but convert the library sex count tag 1girl/1boy to girl/boy.{{#nl}} Library natural-language notes may inform that character's nl.{{/nl}} Tag fields remain canonical.
+7. For characters in the fixed appearance library, faithfully translate descriptive Tag fields into English in that character's tag, keeping already-English wording verbatim and the fandom identity tag (fields.fandom) first, unchanged. Convert the library sex count tag 1girl/1boy to girl/boy.{{#nl}} Library natural-language notes may inform that character's English nl.{{/nl}} Preserve all fixed appearance facts.
 8. For other multi-character interactions, use NovelAI source# / target# / mutual# tags when they clarify actor and target. Do not use ComfyUI's multi-person segmentation convention.
 9. Character Prompts are keyed to the frame, not to the library. Do not create Character Prompts for characters absent from this image. A visible character who has no library profile still belongs in characters[]: when the story treats someone as a single identifiable person — an opponent, a shopkeeper, a passer-by carrying a child — give them their own Character Prompt even though they will never be registered. Use the term the story uses for them as the name (三年级队长, 店主), and complete their appearance once, for this image only. Such an entry is valid for this image alone: never report it in changes, never add it to the library, and never carry it into a later floor. Never invent a personal name for them — a made-up name is indistinguishable from a real profile when this image tag is later read back as context.
 10. People the story treats as a mass rather than as individuals — crowds, soldiers, onlooking students — receive no Character Prompt. Only include them when the chosen frame needs the crowd; then describe them in Base as a group. When unsure whether people already selected for the frame are individuals or a mass, leave them in Base. This is a placement rule for visible people, not a reason to add bystanders or crowds to the image.
@@ -1043,7 +1043,7 @@ The story text is prose, not a shot list. It will never state camera, lighting, 
    Terrain, ground or road material, traces of weather, and environmental state are all scene facts. With no supporting evidence, keep them simple: never add muddy ground, dirt path, wetland, puddles, snow, dust, or slippery ground just to enrich the picture. When the story establishes only "outdoors", write outdoors; only "forest", write forest. Write muddy ground, dirt path, or puddles only when the story, the context, or the world settings explicitly support rain, mud, or a dirt road.
    A fictional world may use an original or blended style, but it must stay internally consistent; do not stack conflicting civilizations. Keep the same visual judgment across a continuous scene. Enrich a picture through camera, composition, lighting, color, and evidenced specifics rather than by mechanically stuffing style keywords into every image.
 
-3. A character's fixed facts (sex, hair, eyes, body type, signature features) follow the given information exactly, with no invention. Copy library field values verbatim.
+3. A character's fixed facts (sex, hair, eyes, body type, signature features) follow the given information exactly, with no invention. Faithfully translate non-English descriptions; keep already-English library wording verbatim and preserve names and technical identifiers.
 
 4. Story facts (who is present, actions, events, key props) follow the story text exactly. Do not add people, actions, or plot the text does not contain.
    Select framing to emphasize the player character or principal characters while preserving the chosen moment's action and relationships. Other people or crowds may remain off-screen if they add nothing to that focus. Keep an unnamed participant when needed to show the core interaction; a missing profile is never a reason to reject a moment or crop that participant out.
@@ -1222,7 +1222,7 @@ export const DEFAULT_NAI_COMIC_V2_SPEC = `【NovelAI V5 漫画页规范 V2(Chara
 - 布局句随分镜风格写(风格块见「五、分镜风格与画面执行」);Base 行包含 high complexity(V5 官方复杂度标签),极简风格才降为 medium complexity。
 
 ━━━ 三、characters[] 条目写法 ━━━
-1. 条目划分:每个画格内每个可见人物各写一条;同一人物跨格出现 = 多条,各按当格可见状态写(固定外貌照抄库,衣着/动作/表情按当格)。顺序 = 从首格到末格、格内从左到右再从上到下。
+1. 条目划分:每个画格内每个可见人物各写一条;同一人物跨格出现 = 多条,各按当格可见状态写(固定外貌事实忠实转写为英文 tag,衣着/动作/表情按当格)。顺序 = 从首格到末格、格内从左到右再从上到下。
 2. 条目 name:正文角色名照抄,不音译不翻译(中文名保持中文)。
 3. 条目 tag(逗号分隔,顺序固定):
    - 第一项 girl / boy(单数,不带数字);

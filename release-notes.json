@@ -293,6 +293,12 @@
     "修法：把两个文件解包回真实 CSS（card.css 684 行、theme.css 225 行），从构建产物的 dist/index.js 里已确认含 .bbi-figure__img 与 --bbi-figure-max-h 等规则。",
     "加了 9 条回归护栏：三个样式文件不得以 export default 开头、必须有实质内容，且 card.css 必须含 .bbi-figure__img 与 --bbi-figure-max-h，theme.css 必须含 --bbi- 令牌。以后再从 sourcemap 还原 CSS 出错会被测试直接拦住。"
   ],
+  "0.4.35+a1111.17": [
+    "自动生成的视觉描述统一要求忠实英文，覆盖画面、角色、外貌变化与负面词；保留人名、技术标识、证据与画面可见原文，不覆盖自定义规范。内置外貌规则同步消除非英文原样照抄冲突。",
+    "Metheus 默认不再把面板与画面 negative 拼入正向；需明确开启 best-effort 选项才追加 avoid 文本。此变化修正请求差异，不修改 Metheus 内容策略。",
+    "手机同机推荐服务端转发，复用 Metheus v0.12.1 的兼容 PNG JSON；直连支持原生 /generate SSE 与 raw/rgb 转 PNG，读取图片实际尺寸和种子。保留用户选择，不在提交后切换传输或重复生成。",
+    "补充英文提示词、设置迁移、默认提示词字节一致性及双传输回归。中性协议测试不能证明用户报告的 NSFW 阻止已解决，TT Android 正式版实际连通性仍需设备验收。"
+  ],
   "0.4.35+a1111.16": [
     "移除旧版 Anima、SDXL 及动漫 SDXL 的提示词规范、底模族切换、基础词/速度/尺寸预设；历史模型族字段不再保留。手写的服务地址、提示词前缀、负面提示和尺寸继续保留。",
     "新增只供 Metheus Local API 使用的 MOSS-Image 自动提示词规范与思维检查，普通 A1111-compatible、NAI 和 ComfyUI 不会读取 MOSS 规则；MOSS 默认以 caption 为主，也允许有序 tag 字符串。",
