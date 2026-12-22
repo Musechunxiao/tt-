@@ -4,3 +4,7 @@ export { autoTagProfile, buildAutoTagMessages, captureAutoTagEnvironment } from 
 export { prepareTargetText } from '@/autoTag/clean';
 export { parseImagePlan } from '@/autoTag/protocol';
 export { parseImageTagContent, serializeImageTag } from '@/st/imageTagRegex';
+export { extractMessageImagePrompts, handleMessageImagePrompts } from '@/autoTag/messagePrompts';
+export { consumeAutoGenerate } from '@/floor/autoGenerate';
+export { normalizeAutoTagPromptSource } from '@/state/settings';
+export { messagePromptRuleText } from '@/autoTag/markerInjection';

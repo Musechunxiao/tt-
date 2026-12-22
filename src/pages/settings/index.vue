@@ -734,6 +734,22 @@ async function confirmUpdate() {
         </label>
         <p class="bbi-field-hint">让 AI 自动挑选适合插图的场景，并写出生图提示词（tag）。</p>
 
+        <div class="bbi-field">
+          <div class="bbi-field-head">
+            <span class="bbi-field-label">提示词来源</span>
+          </div>
+          <select class="bbi-input bbi-select" v-model="settings.autoTag.promptSource" aria-label="自动配图提示词来源">
+            <option value="model">副模型分析（原有）</option>
+            <option value="message">正文已有提示词（免副 API）</option>
+          </select>
+          <p v-if="settings.autoTag.promptSource === 'message'" class="bbi-field-hint">
+            主模型应在正文中输出 <code>&lt;bbi_image&gt;…&lt;/bbi_image&gt;</code>。正文结束后自动提取这些标签；不调用副 API，不翻译或补写提示词，也不新建角色档案。
+            “自动生成图片”仍控制是否立即出图；关闭后保留图片卡片供手动生成。
+          </p>
+          <p v-else class="bbi-field-hint">使用当前指派的副模型，或未指派时使用主 API 分析正文并生成图片提示词。</p>
+          <p class="bbi-field-hint">正文已有提示词模式会停用仅供模型分析使用的流式分析、图片数量、重试和正文校验设置；原有值会保留，切回副模型分析后恢复。</p>
+        </div>
+
         <label class="bbi-switch-row">
           <span class="bbi-field-label">自动生成图片</span>
           <input v-model="settings.autoTag.autoGenerate" type="checkbox" class="bbi-checkbox" />
@@ -742,7 +758,7 @@ async function confirmUpdate() {
 
         <label class="bbi-switch-row">
           <span class="bbi-field-label">流式出图</span>
-          <input v-model="settings.autoTag.streamGen" type="checkbox" class="bbi-checkbox" />
+          <input v-model="settings.autoTag.streamGen" type="checkbox" class="bbi-checkbox" :disabled="settings.autoTag.promptSource === 'message'" />
         </label>
         <p class="bbi-field-hint">正文边写，插件边按配图标记分析提示词。打开「自动生成图片」后也会提前出图。关闭流式，或正文没有配图标记时，插件等正文结束再选图。</p>
         <p class="bbi-field-hint">若出现滑动或回到前台才开始配图，可在发生后点击
@@ -750,7 +766,7 @@ async function confirmUpdate() {
           仅记录本次打开页面后的处理时间和状态，不包含正文或密钥。
         </p>
 
-        <fieldset class="bbi-stream-options" :disabled="!settings.autoTag.streamGen" aria-label="流式出图设置">
+        <fieldset class="bbi-stream-options" :disabled="!settings.autoTag.streamGen || settings.autoTag.promptSource === 'message'" aria-label="流式出图设置">
           <label class="bbi-switch-row">
             <span class="bbi-field-label">正文生成时流式插入已完成图片</span>
             <input v-model="streamInlinePreview" type="checkbox" class="bbi-checkbox" />
@@ -795,6 +811,7 @@ async function confirmUpdate() {
             v-model.number="settings.autoTag.minImages"
             class="bbi-input bbi-num"
             type="number"
+            :disabled="settings.autoTag.promptSource === 'message'"
             min="0"
             :max="settings.autoTag.maxImages"
             step="1"
@@ -808,6 +825,7 @@ async function confirmUpdate() {
             v-model.number="settings.autoTag.maxImages"
             class="bbi-input bbi-num"
             type="number"
+            :disabled="settings.autoTag.promptSource === 'message'"
             :min="Math.max(1, settings.autoTag.minImages)"
             step="1"
             @change="normalizeAutoTagNumbers('maxImages')"
@@ -821,6 +839,7 @@ async function confirmUpdate() {
             v-model.number="settings.autoTag.retryCount"
             class="bbi-input bbi-num"
             type="number"
+            :disabled="settings.autoTag.promptSource === 'message'"
             min="0"
             max="5"
             step="1"
@@ -835,6 +854,7 @@ async function confirmUpdate() {
           </div>
           <select
             class="bbi-input bbi-select"
+            :disabled="settings.autoTag.promptSource === 'message'"
             :value="settings.autoTag.grounding"
             @change="settings.autoTag.grounding = normalizeAutoTagGrounding(($event.target as HTMLSelectElement).value)"
           >

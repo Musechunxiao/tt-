@@ -55,7 +55,8 @@ async function onActivate(button: HTMLElement): Promise<void> {
   }
 
   const hasTags = hasImageTagTrace(message.mes ?? '');
-  if (hasTags) {
+  const messagePromptSource = settings.autoTag.promptSource === 'message';
+  if (hasTags && !messagePromptSource) {
     const ok = await confirmDialog({
       title: '重新生成 tag',
       text: '本楼已有生图 tag。重新生成会先删除原 tag 再写入新的；已生成的图片保留在卡片历史里，不会丢失。',
@@ -77,7 +78,9 @@ function createButton(): HTMLDivElement {
   const button = document.createElement('div');
   // mes_button 与 .extraMesButtons 里的 ST 原生扩展按钮同类(menu_button 是通用菜单按钮,样式不同)
   button.className = `mes_button fa-solid ${ICON_CLASS} ${BUTTON_CLASS}`;
-  button.title = '生成生图 tag（已有 tag 时重新生成）';
+  button.title = settings.autoTag.promptSource === 'message'
+    ? '从正文已有提示词生成图片'
+    : '生成生图 tag（已有 tag 时重新生成）';
   button.setAttribute('role', 'button');
   button.setAttribute('tabindex', '0');
 
@@ -113,7 +116,16 @@ function syncButtons(): void {
     // 顺带的好处:/hide 只翻属性、不动 DOM 树,本来就触发不了 observer,现在也无需触发。
     const wanted = !excluded && Number.isInteger(floor) && isAiStoryMessage(chat[floor]);
     const existing = extra.querySelector<HTMLElement>(`.${BUTTON_CLASS}`);
-    if (wanted && !existing) extra.appendChild(createButton());
+    if (existing) existing.title = settings.autoTag.promptSource === 'message'
+      ? '从正文已有提示词生成图片'
+      : '生成生图 tag（已有 tag 时重新生成）';
+    if (wanted && !existing) {
+      const button = createButton();
+      button.title = settings.autoTag.promptSource === 'message'
+        ? '从正文已有提示词生成图片'
+        : '生成生图 tag（已有 tag 时重新生成）';
+      extra.appendChild(button);
+    }
     else if (!wanted && existing && existing.dataset.running !== '1') existing.remove();
   }
 }

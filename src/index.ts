@@ -1,7 +1,7 @@
 import { bindMarkerInjection, syncMarkerInjection } from '@/autoTag/markerInjection';
 import { stopCurrentStream, refreshStreamPreviews } from '@/autoTag/streamRunner';
 import App from '@/App.vue';
-import { bindAutoTagging } from '@/autoTag/runner';
+import { bindAutoTagging, cancelAutoTagWork } from '@/autoTag/runner';
 import { bindTagActionButtons } from '@/floor/actionButton';
 import { bindFloorHydration } from '@/floor/hydrate';
 import { injectMenuButton } from '@/menu';
@@ -109,6 +109,10 @@ async function hydrateWhenReady(attempt = 0) {
       syncMarkerInjection();
       watch(() => [settings.enabled, settings.autoTag.enabled, settings.autoTag.streamGen, settings.autoTag.minImages, settings.autoTag.maxImages], () => {
         syncMarkerInjection(); if (!settings.enabled || !settings.autoTag.enabled || !settings.autoTag.streamGen) stopCurrentStream();
+      });
+      watch(() => settings.autoTag.promptSource, () => {
+        cancelAutoTagWork();
+        syncMarkerInjection();
       });
       watch(() => [settings.enabled, settings.autoTag.enabled, settings.autoTag.streamGen, settings.autoTag.streamPreview, settings.autoTag.streamInlinePreview, settings.ui.imageDisplaySize], refreshStreamPreviews);
       // 公开接口必须排在 hydrateSettings 之后:设置回灌前 getBackendStatus() 读的是

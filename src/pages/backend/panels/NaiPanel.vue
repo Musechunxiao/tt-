@@ -1318,7 +1318,7 @@ async function removeVibe(vibe: NaiVibe) {
         </p>
         <label class="bbi-num-row">
           <span class="bbi-field-label">携带最近 AI 楼数</span>
-          <input v-model.number="settings.autoTag.contextMessages" class="bbi-input bbi-num" type="number" min="0" step="1"
+          <input v-model.number="settings.autoTag.contextMessages" class="bbi-input bbi-num" type="number" :disabled="settings.autoTag.promptSource === 'message'" min="0" step="1"
             @change="settings.autoTag.contextMessages = Math.max(0, Math.floor(Number(settings.autoTag.contextMessages) || 0))" />
         </label>
         <p class="bbi-field-hint">当前回复计入楼数：1 只带本楼，2 再带上一条 AI 回复及其间用户消息。0 关闭最近回复参考。极速模式仍会携带当前造型。</p>

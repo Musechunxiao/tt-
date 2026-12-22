@@ -2,7 +2,7 @@
 
 为柏宝绘补充 A1111-compatible 与 Metheus Local API 出图，并提供独立的 Metheus MOSS-Image 自动提示词规范。
 
-本版版本：`0.4.35+a1111.17`。基于上游柏宝绘代码并保留 NAI 与 ComfyUI 原有流程。
+本版版本：`0.4.35+a1111.18`。基于上游柏宝绘代码并保留 NAI 与 ComfyUI 原有流程。
 
 ## 安装与更新
 
@@ -29,6 +29,20 @@ MOSS 模型指认说明：本插件以 OpenMOSS/MOSS-Image 官方文档作为 Me
 标准 A1111、Forge、reForge 等兼容服务使用其 `/sdapi/v1` 接口。原扩展中的 Nightmare 默认地址为 `http://127.0.0.1:8820`；标准 A1111/Forge 常见地址为 `http://127.0.0.1:7860`，不同服务以自身监听地址为准。可选择酒馆服务端转发或页面直连；认证、模型、采样器、调度器、步数、CFG 和尺寸按服务端支持情况配置。
 
 ## 提示词设置
+
+### 正文已有提示词（免副 API）
+
+在 **设置 → 自动生成 tag → 提示词来源** 选择「正文已有提示词（免副 API）」。原有「副模型分析」仍是默认选项；已有设置也继续按原来的模型分析模式运行。
+
+选择正文模式后，让酒馆当前的正文生成模型把完整生图提示词写在剧情正文里，使用柏宝绘现有的 `<bbi_image>...</bbi_image>` 标签。正文生成完成后，柏宝绘只提取其中完整、可渲染的标签并交给现有图片卡片/出图流程：不会再调用副 API，也不会调用酒馆主 API 对正文进行第二次分析；不会翻译或改写剧情正文、补写提示词、自动新建角色档案或补选额外画面。此模式不使用流式 `[img: ...]` 意图标记。标签内容由正文模型提供，插件不会替它翻译；现有解析会按标签协议抽取字段，并规范化普通字段的空白。使用 Metheus/MOSS 时，可让正文模型直接写英文自然语言 caption，例如：
+
+```text
+<bbi_image>A person reading a book beside a window, warm morning light, a quiet study, medium shot, soft natural colors.<size>portrait</size></bbi_image>
+```
+
+标签约定：外壳必须是无属性的完整 `<bbi_image>...</bbi_image>`，每个提示词一组，不能嵌套同名标签。内部裸文本就是正向提示词；也可用 `<tag>...</tag>` 显式包住正向词。`<nl>...</nl>` 是可选的另一段自然语言正向描述，会与正向提示词一起发送；`<negative>...</negative>` 是可选排除项；`<size>portrait</size>` 或 `<size>landscape</size>` 选择方向，像素尺寸仍由后端设置决定。MOSS 没有独立负面 conditioning，只有启用 Metheus 的 best-effort negative 选项时，`negative` 才会以 `avoid: ...` 文本追加到正向输入；默认不追加。
+
+「自动生成图片」与提示词提取分开控制：关闭时仍保留图片卡片，可在卡片上手动点「生成」；开启时，正文落地后按提取到的标签自动出图。正文里没有完整可用标签时不会另行分析或补图。
 
 设置 → 自定义提示词中可单独编辑：
 - NAI 规范与 NAI 思维检查（仅 NAI 后端使用）。

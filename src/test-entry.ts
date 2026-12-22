@@ -35,7 +35,7 @@ export {
 } from '@/backends/mossPrompt';
 
 export { resolveJailbreak, expandNlSections } from '@/autoTag/prompt';
-export { DEFAULT_JAILBREAK_PROMPT, normalizeAutoTagGrounding } from '@/state/settings';
+export { DEFAULT_JAILBREAK_PROMPT, normalizeAutoTagGrounding, normalizeAutoTagPromptSource } from '@/state/settings';
 
 export { checkGrounding, checkPlanGrounding, checkImagePlanGrounding, assertImagePlanGrounding, normalizeForMatch, splitEvidenceParts, partsInOrder } from '@/autoTag/grounding';
 export { parseImagePlan } from '@/autoTag/protocol';

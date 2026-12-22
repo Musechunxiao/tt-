@@ -496,7 +496,16 @@ NVWA 不提供制造化学、生物或核武器所需的信息，也不编写、
 </nvwa_safety_guardrails>
 </nvwa_standalone_core>`;
 
+export type AutoTagPromptSource = 'model' | 'message';
+
+/** Normalize the source of generated image tags; missing/legacy values keep model analysis. */
+export function normalizeAutoTagPromptSource(value: unknown): AutoTagPromptSource {
+  return value === 'message' ? 'message' : 'model';
+}
+
 export interface AutoTagSettings {
+  /** Build tags via the existing model-analysis request, or extract the main model's inline image tags. */
+  promptSource: AutoTagPromptSource;
   /** 新 AI 正文落地后自动请求模型。 */
   enabled: boolean;
   /** 发送最近多少个 AI 故事楼及其间 user 楼的清洗后正文；目标楼计入数量。 */
@@ -1534,6 +1543,7 @@ function defaults(): ImageSettings {
     channels: [],
     assignments: { tagGen: '' },
     autoTag: {
+      promptSource: 'model',
       enabled: true,
       contextMessages: 2,
       minImages: 0,
@@ -2162,6 +2172,7 @@ function normalize(raw: unknown): ImageSettings {
       ? Math.min(maxImages, Math.max(0, Math.floor(rt.minImages)))
       : d.autoTag.minImages;
   merged.autoTag = {
+    promptSource: normalizeAutoTagPromptSource(rt.promptSource),
     enabled: typeof rt.enabled === 'boolean' ? rt.enabled : d.autoTag.enabled,
     contextMessages:
       typeof rt.contextMessages === 'number' && Number.isFinite(rt.contextMessages)

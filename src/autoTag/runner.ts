@@ -1,4 +1,5 @@
 import { startMarkedFloorGeneration } from '@/floor/generateSlot';
+import { handleMessageImagePrompts } from '@/autoTag/messagePrompts';
 import { slotKey } from '@/floor/genState';
 import { awaitTagPlan, runTagPlan } from '@/floor/tagPlanState';
 import { archivedOutfits, archivedWear, isAppearanceFieldLocked, readVisualArchive, saveVisualArchive, visualArchiveNote, visualLockNote, visualPointsForImages, visualStory, wardrobeChanges, wardrobeReferences } from '@/autoTag/visualArchive';
@@ -59,6 +60,7 @@ import { getTagGenChannel, isCurrentChatExcluded, settings } from '@/state/setti
 const processed = new Set<string>();
 const running = new Map<string, AbortController>();
 let bound = false;
+let cancelBoundInput: (() => void) | undefined;
 const scheduled = new Set<ReturnType<typeof setTimeout>>();
 const DIAGNOSTIC_PREFIX = '[BBI][AutoTagDebug]';
 
@@ -179,6 +181,16 @@ async function runForFloor(floor: number, opts: RunOptions = {}): Promise<void> 
   // 手动按钮也在 actionButton 层撤掉,这里做兜底(手动触发时给反馈)。
   if (isCurrentChatExcluded()) {
     abort(floor, 'chat-excluded', opts.manual, '该角色已被排除，不生成生图 tag');
+    return;
+  }
+  // Message-backed mode consumes complete <bbi_image> prompts already written by
+  // the main model. Keep it ahead of the existing-tag guard, cleaning and API path.
+  if (settings.autoTag.promptSource === 'message') {
+    if (opts.slot) {
+      if (opts.manual) toastr.info('正文提示词模式沿用主模型写入的标签；请在图片卡片编辑提示词，这里不会重写或删除正文。');
+      return;
+    }
+    await handleMessageImagePrompts(floor, Boolean(opts.manual), startMarkedFloorGeneration);
     return;
   }
   const message = context.chat[floor];
@@ -357,6 +369,9 @@ async function runForFloor(floor: number, opts: RunOptions = {}): Promise<void> 
         // (直接 let 会被 TS 收窄成 null:闭包内的赋值控制流分析看不见。)
         const parsed: { plan: ImagePlan | null } = { plan: null };
         const validate = (raw: string) => {
+          if (controller.signal.aborted || settings.autoTag.promptSource !== promptOptions.promptSource) {
+            throw new DOMException('提示词来源已切换，取消旧分析结果', 'AbortError');
+          }
           const candidate = parseImagePlan(
             raw,
             preparedTarget.segments,
@@ -430,6 +445,10 @@ async function runForFloor(floor: number, opts: RunOptions = {}): Promise<void> 
         lastError = error instanceof Error ? error.message : String(error);
         console.warn(`[柏宝绘] 第 ${floor} 楼第 ${attempt + 1}/${retries + 1} 次生成 tag 失败`, error);
       }
+    }
+    if (controller.signal.aborted || settings.autoTag.promptSource !== promptOptions.promptSource) {
+      processed.delete(identity);
+      return;
     }
     if (!plan && rejectedByGrounding) {
       // 重试耗尽,但有一版 JSON 合法、只是没通过对应性校验:照样出图,附一条警告。
@@ -678,6 +697,13 @@ function cancelAll(): void {
   running.clear();
 }
 
+/** Cancel model-backed tag work when the prompt source changes. */
+export function cancelAutoTagWork(): void {
+  cancelBoundInput?.();
+  cancelAll();
+  cancelStreamSessions();
+}
+
 function scheduleForGeneratedFloor(floor: number, chatId: string): void {
   diagnostic('schedule', { floor, chatId });
   const timer = setTimeout(() => {
@@ -747,12 +773,14 @@ export function bindAutoTagging(): void {
   let lastChatId = context.getCurrentChatId();
   let input: StreamInput | undefined;
   let inputGeneration = 0;
+  const cancelInput = () => { inputGeneration++; input?.stop(); };
+  cancelBoundInput = cancelInput;
   const finalize = (floor: number, type: unknown, source: string) => {
     const chatId = getContext()?.getCurrentChatId?.() ?? '';
     if (!Number.isInteger(floor) || floor < 0 || !consumeGeneration(chatId, type)) return;
     input?.stop();
     diagnostic('stream:finalize', { chatId, floor, type, source });
-    if (settings.autoTag.streamGen) {
+    if (settings.autoTag.promptSource !== 'message' && settings.autoTag.streamGen) {
       void reconcileStreamFloor(floor, chatId).then(handled => { if (!handled) scheduleForGeneratedFloor(floor, chatId); })
         .catch(error => { diagnostic('stream:reconcile-failed', String(error)); toastr.warning('流式配图落位失败，正文保持可读，请查看配图日志', '柏宝绘'); });
     } else scheduleForGeneratedFloor(floor, chatId);
@@ -799,16 +827,17 @@ export function bindAutoTagging(): void {
       );
       diagnostic('GENERATION_STARTED', { chatId, type, dryRun, eligible, options });
       beginGeneration(chatId, type, dryRun);
-      if (eligible) {
+      if (eligible && settings.autoTag.promptSource !== 'message') {
         beginStreamSession(chatId, typeof type === 'string' ? type : 'normal');
         const generation = ++inputGeneration;
         input?.begin({ chatId, type: String(type),
-          valid: () => Boolean(generation === inputGeneration && settings.enabled && settings.autoTag.enabled && settings.autoTag.streamGen && !isCurrentChatExcluded() && getContext()?.getCurrentChatId() === chatId),
+          valid: () => Boolean(generation === inputGeneration && settings.enabled && settings.autoTag.enabled && settings.autoTag.promptSource !== 'message' && settings.autoTag.streamGen && !isCurrentChatExcluded() && getContext()?.getCurrentChatId() === chatId),
           text: feedStreamText, done: finishStreamInput, hostDone: markStreamHostFinished, recover });
       }
     },
   );
   context.eventSource.on(events.STREAM_TOKEN_RECEIVED || 'stream_token_received', (text: unknown) => {
+    if (settings.autoTag.promptSource === 'message') return;
     if (typeof text === 'string') { if (input) input.hostText(text); else feedStreamText(text); }
   });
   context.eventSource.on(events.CHARACTER_MESSAGE_RENDERED, (messageId: unknown, type: unknown) => {

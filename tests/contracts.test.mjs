@@ -104,6 +104,9 @@ test('settings hydration drops retired preset data and keeps user values', () =>
   assert.equal(settings.autoTag.prompts.naiV5Thinking, 'CUSTOM NAI V5 THINKING — keep this exact');
   assert.equal(settings.autoTag.prompts.mossSpec, 'CUSTOM MOSS SPEC — keep this exact');
   assert.equal(settings.autoTag.prompts.mossThinking, 'CUSTOM MOSS THINKING — keep this exact');
+  assert.equal(settings.autoTag.promptSource, 'model', 'older saved settings retain the existing model-analysis route');
+  assert.equal(api.normalizeAutoTagPromptSource('message'), 'message');
+  assert.equal(api.normalizeAutoTagPromptSource('unknown'), 'model');
 
   for (const backend of [settings.webui, settings.a1111, settings.nai]) {
     for (const key of ['family', 'presetId', 'sizeId', 'speedPresets', 'promptPresets', 'sizePresets']) {

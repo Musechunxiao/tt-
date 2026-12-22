@@ -69,6 +69,7 @@ const swipe = (message: STMessage) => Array.isArray(message.swipes) ? (message.s
 const jsonCopy = <T>(value: T): T => JSON.parse(JSON.stringify(value));
 
 function ownerValid(s: Session): boolean {
+  if (settings.autoTag.promptSource === 'message') return false;
   const ctx = getContext();
   if (!ctx || ctx.getCurrentChatId() !== s.chatId) return false;
   if (!s.binding) {
@@ -103,6 +104,10 @@ function retire(s: Session): void {
 }
 
 export function beginStreamSession(chatId: string, type = 'normal'): void {
+  if (settings.autoTag.promptSource === 'message') {
+    cancelStreamSessions();
+    return;
+  }
   const ctx = getContext();
   if (current && !current.completed) {
     current.controller.abort(); current.core.cancel();
@@ -196,7 +201,7 @@ export function invalidateStreamOwners(): void {
 
 export function feedStreamText(text: string): void {
   const s = current;
-  if (!s || !ownerValid(s) || !settings.autoTag.streamGen || !settings.enabled || !settings.autoTag.enabled) return;
+  if (settings.autoTag.promptSource === 'message' || !s || !ownerValid(s) || !settings.autoTag.streamGen || !settings.enabled || !settings.autoTag.enabled) return;
   s.latestText=text;
   const all = markerSegments(text,s.stripTags);
   for (const marker of s.scanner.take(all.map(segment=>segment.marker))) {
@@ -212,7 +217,7 @@ export function feedStreamText(text: string): void {
 /** A completed response releases the short final batch before any UI handoff. */
 export function finishStreamInput(): void {
   const s = current;
-  if (!s || !ownerValid(s) || s.completed || s.controller.signal.aborted) return;
+  if (settings.autoTag.promptSource === 'message' || !s || !ownerValid(s) || s.completed || s.controller.signal.aborted) return;
   s.inputFinished = true;
   s.core.finishInput();
 }
@@ -220,13 +225,14 @@ export function finishStreamInput(): void {
 /** Network EOF releases analysis, never permission to overwrite host prose. */
 export function markStreamHostFinished(): void {
   const s = current;
-  if (s && ownerValid(s) && !s.controller.signal.aborted) s.hostFinished = true;
+  if (settings.autoTag.promptSource !== 'message' && s && ownerValid(s) && !s.controller.signal.aborted) s.hostFinished = true;
 }
 
 /** Recovery is read-only until both the host owner and its final story agree.
  * A finished HTTP response alone is never permission to edit a streaming floor.
  */
 export function streamRecoveryTarget(): { chatId: string; floor: number; type: string } | null {
+  if (settings.autoTag.promptSource === 'message') return null;
   const s = current, ctx = getContext();
   if (!s || !ctx || !s.inputFinished || !s.hostFinished || !s.latestText || !ownerValid(s) || s.completed || s.controller.signal.aborted) return null;
   // isFinished only means network input ended. TT may still be rewriting the
@@ -608,7 +614,7 @@ async function commit(s: Session, job: Job): Promise<boolean> {
 }
 
 export async function reconcileStreamFloor(floor: number, chatId: string): Promise<boolean> {
-  if (!settings.autoTag.streamGen) return false;
+  if (settings.autoTag.promptSource === 'message' || !settings.autoTag.streamGen) return false;
   const ctx = getContext(), message = ctx?.chat[floor];
   if (!ctx || ctx.getCurrentChatId() !== chatId || !message || message.is_user) return false;
   const pending=current?.chatId===chatId&&ownerValid(current)&&!current.controller.signal.aborted?current:undefined;
@@ -658,6 +664,7 @@ export async function reconcileStreamFloor(floor: number, chatId: string): Promi
   // Reserve every accepted slot before awaiting uploads or any image task.
   const finishInline=s.inline?.beginHandoff();
   const reserve=(text:string)=>{
+    if (settings.autoTag.promptSource === 'message' || !ownerValid(s)) return null;
     // A late host write may keep some of our slots and remove others. Convert
     // only this run's own slots back to their original marker before checking.
     for(const tag of parseImageTags(text)){
