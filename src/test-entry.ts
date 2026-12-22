@@ -37,4 +37,5 @@ export {
 export { resolveJailbreak, expandNlSections } from '@/autoTag/prompt';
 export { DEFAULT_JAILBREAK_PROMPT, normalizeAutoTagGrounding } from '@/state/settings';
 
-export { checkGrounding, checkPlanGrounding, normalizeForMatch, splitEvidenceParts, partsInOrder } from '@/autoTag/grounding';
+export { checkGrounding, checkPlanGrounding, checkImagePlanGrounding, assertImagePlanGrounding, normalizeForMatch, splitEvidenceParts, partsInOrder } from '@/autoTag/grounding';
+export { parseImagePlan } from '@/autoTag/protocol';

@@ -24,7 +24,7 @@
  * 而不是让一次判断失误导致用户一张图都拿不到。
  */
 
-/** 比对前的归一:全角转半角、去空白、去标点、英文小写。省略号在这一步**保留**,单独处理。 */
+/** 比对前归一:全角转半角、去空白和标点、英文小写。省略号须先切分再调用。 */
 export function normalizeForMatch(text: string): string {
   return String(text ?? '')
     .replace(/[\uFF01-\uFF5E]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0))
@@ -86,6 +86,8 @@ export type GroundingVerdict =
   | { ok: true; reason: 'absent' }
   /** 校验关闭。 */
   | { ok: true; reason: 'disabled' }
+  /** 引文片段来自不同段落，不能拼成同一处正文依据。 */
+  | { ok: false; reason: 'mixed-evidence'; hint: string }
   /** 依据在别处:位置选错。 */
   | { ok: false; reason: 'wrong-position'; hint: string }
   /** 依据不存在:疑似幻觉。 */
@@ -96,6 +98,8 @@ export interface GroundingInput {
   evidence: string;
   /** 模型声明的位置 ID(如 P3)。 */
   position: string;
+  /** 固定标记覆盖多个正文段时，可在这些段中查找该标记的引文。 */
+  allowedPositions?: readonly string[];
   /** 本楼全部段落(id + 正文)。 */
   segments: readonly { id: string; text: string }[];
 }
@@ -104,7 +108,14 @@ export interface GroundingInput {
 function scoreSegment(segmentText: string, parts: readonly string[]): { hits: number; whole: boolean } {
   const haystack = normalizeForMatch(segmentText);
   const whole = parts.length > 0 && partsInOrder(haystack, parts);
-  const hits = parts.filter(part => haystack.includes(part)).length;
+  let cursor = 0;
+  let hits = 0;
+  for (const part of parts) {
+    const at = haystack.indexOf(part, cursor);
+    if (at < 0) continue;
+    hits += 1;
+    cursor = at + part.length;
+  }
   return { hits, whole };
 }
 
@@ -122,28 +133,55 @@ export function checkGrounding(input: GroundingInput, mode: GroundingMode = 'len
   if (normalized.length < MIN_EVIDENCE_CHARS || !parts.length) return { ok: true, reason: 'absent' };
 
   const need = mode === 'strict' ? parts.length : Math.max(1, Math.ceil(parts.length * LENIENT_RATIO));
-  const own = input.segments.find(segment => segment.id === input.position);
-  if (own) {
-    const { hits, whole } = scoreSegment(own.text, parts);
-    if (whole || hits >= need) {
-      return hits === parts.length ? { ok: true, reason: 'matched' } : { ok: true, reason: 'mostly-matched', hits, total: parts.length };
+  const allowed = new Set([input.position, ...(input.allowedPositions ?? [])]);
+  const scores = input.segments.map(segment => ({
+    id: segment.id,
+    text: normalizeForMatch(segment.text),
+    ...scoreSegment(segment.text, parts),
+    allowed: allowed.has(segment.id),
+  }));
+  const ownScores = scores.filter(score => score.allowed);
+  const whole = ownScores.find(score => score.whole);
+  if (whole) return { ok: true, reason: 'matched' };
+
+  let bestOwn: (typeof scores)[number] | undefined;
+  for (const score of ownScores) if (!bestOwn || score.hits > bestOwn.hits) bestOwn = score;
+  if (mode === 'lenient' && bestOwn && bestOwn.hits >= need) {
+    // Leniency may forgive a missing/typoed quote fragment, not silently borrow
+    // that fragment from an adjacent paragraph and claim one coherent source.
+    const missingFoundElsewhere = parts.some(part => !bestOwn!.text.includes(part)
+      && scores.some(score => score.id !== bestOwn!.id && score.text.includes(part)));
+    if (!missingFoundElsewhere) {
+      return { ok: true, reason: 'mostly-matched', hits: bestOwn.hits, total: parts.length };
     }
   }
 
-  let best: { id: string; hits: number } | null = null;
-  for (const segment of input.segments) {
-    if (segment.id === input.position) continue;
-    const { hits } = scoreSegment(segment.text, parts);
-    if (hits >= need && (!best || hits > best.hits)) best = { id: segment.id, hits };
+  let bestOther: (typeof scores)[number] | undefined;
+  for (const score of scores) {
+    if (score.allowed) continue;
+    if (score.hits >= need && (!bestOther || score.hits > bestOther.hits)) bestOther = score;
   }
-  if (best) {
+  if (bestOther) {
     return {
       ok: false,
       reason: 'wrong-position',
-      hint: `这张图的依据「${input.evidence}」出现在 ${best.id}，不在你声明的 ${input.position}。`
+      hint: `这张图的依据「${input.evidence}」出现在 ${bestOther.id}，不在你声明的 ${input.position}。`
         + 'position 必须是画面所需事实刚刚完整成立的那一段的编号；请改填正确的 P编号，或改选该段真正成立的画面。',
     };
   }
+
+  const matchingParts = parts.filter(part => scores.some(score => score.text.includes(part)));
+  const contributors = scores.filter(score => parts.some(part => score.text.includes(part)));
+  if (contributors.length > 1 && matchingParts.length >= need) {
+    const ids = contributors.map(score => score.id).join('、');
+    return {
+      ok: false,
+      reason: 'mixed-evidence',
+      hint: `这张图的依据「${input.evidence}」把 ${ids} 的片段拼在一起，不是同一段里的连续原文。`
+        + '请从单一 P 段复制一小段连续原文，并让 position 与该段一致。',
+    };
+  }
+
   return {
     ok: false,
     reason: 'fabricated',
@@ -163,10 +201,33 @@ export function checkPlanGrounding(
   const failures: string[] = [];
   for (const [index, image] of images.entries()) {
     const verdict = checkGrounding(image, mode);
-    if (verdict.reason === 'wrong-position' || verdict.reason === 'fabricated') {
+    if (verdict.ok === false) {
       failures.push(`images[${index}]：${verdict.hint}`);
     }
   }
   if (!failures.length) return { ok: true };
   return { ok: false, message: `画面与正文对不上（${failures.length} 处）：\n${failures.join('\n')}` };
+}
+
+/** Shared parser-to-validator seam; all runners use the same trusted marker scope. */
+export function checkImagePlanGrounding(
+  plan: { images: readonly { evidence: string; position: string; groundingPositions?: readonly string[] }[] },
+  segments: GroundingInput['segments'],
+  mode: GroundingMode = 'lenient',
+): PlanGrounding {
+  return checkPlanGrounding(plan.images.map(image => ({
+    evidence: image.evidence,
+    position: image.position,
+    allowedPositions: image.groundingPositions,
+    segments,
+  })), mode);
+}
+
+export function assertImagePlanGrounding(
+  plan: Parameters<typeof checkImagePlanGrounding>[0],
+  segments: GroundingInput['segments'],
+  mode: GroundingMode = 'lenient',
+): void {
+  const result = checkImagePlanGrounding(plan, segments, mode);
+  if (!result.ok) throw new Error(result.message);
 }

@@ -19,7 +19,7 @@ import { readBookMemory } from '@/autoTag/bookMemory';
 import { applyPositionedCharRefs, resolveCharAnchors } from '@/autoTag/charAnchors';
 import { MarkerScanner, markerSegments, prefixBefore, replaceMarkers, findMarkers, stripMarkers, contextWithoutRepeatedTarget } from '@/autoTag/markers';
 import { injectImageTags, parseImagePlan, type ImageInsertion, type CharChange, type ImagePlan } from '@/autoTag/protocol';
-import { checkPlanGrounding } from '@/autoTag/grounding';
+import { assertImagePlanGrounding } from '@/autoTag/grounding';
 import { rebaseImagePositions } from '@/autoTag/rebase';
 import { captureRenderProfile, type RenderProfile } from '@/autoTag/renderProfile';
 import { StreamRun, streamBatchSizes, type StreamJob } from '@/autoTag/streamCore';
@@ -447,11 +447,7 @@ async function analyze(s: Session, job: Job): Promise<Payload> {
         const parsed = parseImagePlan(raw, target.segments, 1, 1, batch.markerTargets,
           s.generation.backend === 'webui' && s.generation.a1111.apiFlavor === 'metheus');
         // 与 runner 同一口径:画面必须能在正文里找到出处,否则判失败走重试。
-        const grounding = checkPlanGrounding(
-          parsed.images.map(image => ({ evidence: image.evidence, position: image.position, segments: target.segments })),
-          s.options.grounding,
-        );
-        if (grounding.ok === false) throw new Error(grounding.message);
+        assertImagePlanGrounding(parsed, target.segments, s.options.grounding);
         splitStreamBatch(parsed, batch);
         const plan = preparePlan(s, parsed, anchors, outfits, !s.core.hasEarlierAnalysesPending(job), outfitLocks, wear,appearanceLocks);
         rememberTail(s,tail,plan.visualState);
@@ -507,6 +503,7 @@ async function analyzeBatch(s: Session, jobs: Job[], ready?: (index:number,paylo
         const parsed=parseImagePlan(JSON.stringify({changes:part.changes,images:[byId.get(id)]}),batch.target.segments,1,1,batch.markerTargets,
           s.generation.backend === 'webui' && s.generation.a1111.apiFlavor === 'metheus');
         if(!batch.groups[index].positions.includes(parsed.images[0].position))throw new Error('逐页返回错配标记');
+        assertImagePlanGrounding(parsed, batch.target.segments, s.options.grounding);
         const fingerprint=JSON.stringify(parsed.images[0]),changes=JSON.stringify(parsed.changes);
         if(changesFingerprint!==undefined&&changesFingerprint!==changes)throw new Error('逐页返回修改了已确认的角色变化');
         const plan=preparePlan(s,parsed,anchors,outfits,!s.core.hasEarlierAnalysesPending(jobs[0]),outfitLocks,wear,appearanceLocks),payload=imagePayload(s,plan.images[0],plan.changes);
@@ -524,6 +521,7 @@ async function analyzeBatch(s: Session, jobs: Job[], ready?: (index:number,paylo
       const parsed = parseImagePlan(raw, batch.target.segments, jobs.length, jobs.length, batch.markerTargets,
         s.generation.backend === 'webui' && s.generation.a1111.apiFlavor === 'metheus');
       const ordered=splitStreamBatch(parsed, batch); // Check ownership before mutating the shared appearance library.
+      assertImagePlanGrounding(parsed, batch.target.segments, s.options.grounding);
       if(progressive){
         const part=standardPagePrefix(raw);
         if(part){
@@ -725,8 +723,12 @@ async function supplement(s: Session, count: number): Promise<void> {
     for (let attempt = 0; attempt <= Math.max(0, s.options.retryCount); attempt++) {
       if (controller.signal.aborted) return;
       try {
-        await completion(s, messages, controller.signal, raw => { plan = preparePlan(s, parseImagePlan(raw, target.segments, needed, needed, undefined,
-          s.generation.backend === 'webui' && s.generation.a1111.apiFlavor === 'metheus'), anchors, archivedOutfits(archive?.changes), true, outfitLocks, archive && archivedWear(archive.changes),appearanceLocks); },'流式配图 · 文末补充');
+        await completion(s, messages, controller.signal, raw => {
+          const parsed = parseImagePlan(raw, target.segments, needed, needed, undefined,
+            s.generation.backend === 'webui' && s.generation.a1111.apiFlavor === 'metheus');
+          assertImagePlanGrounding(parsed, target.segments, s.options.grounding);
+          plan = preparePlan(s, parsed, anchors, archivedOutfits(archive?.changes), true, outfitLocks, archive && archivedWear(archive.changes), appearanceLocks);
+        }, '流式配图 · 文末补充');
         if (plan) break;
       } catch (error) { lastError = error; }
     }

@@ -69,10 +69,20 @@ const ok = (name, condition, detail = '') => test(name, () => assert.ok(conditio
   ok('off 档恒通过', g({ evidence: '完全瞎编的内容xyz', position: 'P1', segments: segs }, 'off').reason === 'disabled');
   ok('off 档空依据也通过', g({ evidence: '', position: 'P1', segments: segs }, 'off').ok === true);
   const twoOfThree = '四份密密麻麻...齐刷刷高举过头顶...幽蓝冰冷的冷光';
-  ok('宽松档:三段命中两段即过',
-    g({ evidence: twoOfThree, position: 'P1', segments: segs }, 'lenient').ok === true);
+  const partialSegments = [
+    { id: 'P1', text: '四份密密麻麻的档案齐刷刷高举过头顶。' },
+    { id: 'P2', text: '窗边幽蓝冰冷的冷光照亮了桌面。' },
+  ];
+  ok('宽松档:两段原文在所选段命中、第三段不存在即过',
+    g({ evidence: '四份密密麻麻...齐刷刷高举过头顶...完全不存在的一段', position: 'P1', segments: partialSegments }, 'lenient').ok === true);
   ok('严格档:少一段就不过',
-    g({ evidence: '四份密密麻麻...齐刷刷高举过头顶...完全不存在的一段', position: 'P1', segments: segs }, 'strict').ok === false);
+    g({ evidence: '四份密密麻麻...齐刷刷高举过头顶...完全不存在的一段', position: 'P1', segments: partialSegments }, 'strict').ok === false);
+  ok('宽松档:不能把第三段从相邻 P 拼进同一条证据',
+    g({ evidence: twoOfThree, position: 'P1', segments: partialSegments }, 'lenient').reason === 'mixed-evidence');
+  ok('严格档:命中全部片段但顺序颠倒仍拒绝',
+    g({ evidence: '四份密密麻麻...齐刷刷高举过头顶', position: 'P1', segments: [
+      { id: 'P1', text: '齐刷刷高举过头顶，接着四份密密麻麻。' },
+    ] }, 'strict').reason === 'fabricated');
   ok('宽松档也不放过纯瞎编',
     g({ evidence: '她穿着白色长裙站在教室窗边', position: 'P1', segments: segs }).reason === 'fabricated');
 
@@ -83,6 +93,23 @@ const ok = (name, condition, detail = '') => test(name, () => assert.ok(conditio
   ];
   ok('省略号依据落在别段 → 判位置选错',
     g({ evidence: '四份档案...高高举过头顶', position: 'P1', segments: segs2 }).ok === false);
+
+  const markerSegments = [
+    { id: 'P25', sourceLine: 24, text: '男人打开了灰色的铁门。' },
+    { id: 'P26', sourceLine: 25, text: '女人从门后走了出来。' },
+    { id: 'P27', sourceLine: 26, text: '她点亮桌上的灯。' },
+  ];
+  ok('固定标记内的证据可来自该标记包含的任一 P 段',
+    g({ evidence: '女人从门后走了出来', position: 'P25', allowedPositions: ['P25', 'P26'], segments: markerSegments }).ok === true);
+  ok('固定标记不能引用另一个标记的相邻 P 段',
+    g({ evidence: '她点亮桌上的灯', position: 'P25', allowedPositions: ['P25', 'P26'], segments: markerSegments }).reason === 'wrong-position');
+  const parsedMarkerPlan = api.parseImagePlan(JSON.stringify({ images: [{
+    position: 'M1', tag: 'A woman steps through a doorway.', evidence: '女人从门后走了出来',
+  }] }), markerSegments, 1, 1, new Map([['M1', { position: 'P26', positions: ['P25', 'P26'] }]]));
+  ok('固定标记解析结果保留仅供校验使用的所属 P 范围',
+    JSON.stringify(parsedMarkerPlan.images[0].groundingPositions) === JSON.stringify(['P25', 'P26']));
+  ok('固定标记引用经统一计划入口校验时不误报相邻段',
+    api.checkImagePlanGrounding(parsedMarkerPlan, markerSegments, 'strict').ok === true);
 
   // 设置项
   ok('grounding 默认 lenient', api.normalizeAutoTagGrounding(undefined) === 'lenient');

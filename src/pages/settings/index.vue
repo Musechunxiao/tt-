@@ -838,15 +838,14 @@ async function confirmUpdate() {
             :value="settings.autoTag.grounding"
             @change="settings.autoTag.grounding = normalizeAutoTagGrounding(($event.target as HTMLSelectElement).value)"
           >
-            <option value="lenient">宽松（默认）：多数依据对得上就通过</option>
-            <option value="strict">严格：每段依据都要逐字命中</option>
+            <option value="lenient">宽松（默认）：多数引用片段在同一段按顺序匹配</option>
+            <option value="strict">严格：所有引用片段在同一段按顺序匹配</option>
             <option value="off">关闭：不校验，只写不拦</option>
           </select>
           <p class="bbi-field-hint">
-            模型会给每张图附一段「正文依据」，插件拿它与原文比对，对不上就重试。这能挡住照抄示例、
-            把上一楼画面套过来、凭题材瞎编这一类跑偏。
-            <br />但校验本身也会出错——模型常写「A...B」这种省略号跳字的摘抄，早期版本把它判成瞎编，
-            结果一张图都出不来。现在按省略号切开逐段核对；若仍被误拦，选「严格→宽松」或直接「关闭」。
+            模型会给每张图附一段「正文依据」，插件将它按标点与空白归一后和原文匹配；这只是引用核对，不判断语义相似度。
+            对不上会重试，普通模式重试耗尽后仍会放行最近一份格式有效的方案并提示，不会因此直接终止出图。
+            <br />引用必须来自同一正文段；固定配图标记可在其所属段落范围内引用。若当前为严格，可改宽松；若当前已是宽松，只有关闭才会跳过此类核对。
           </p>
         </div>
       </Collapsible>

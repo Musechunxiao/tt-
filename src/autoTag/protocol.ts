@@ -62,6 +62,8 @@ export interface ImageInsertion {
    * 空串 = 模型没给(老协议/模型忽略该要求),此时不做强校验,只留痕。
    */
   evidence: string;
+  /** Trusted fixed-marker source scope, used only for grounding; not sent to the image backend. */
+  groundingPositions?: readonly string[];
 }
 
 export interface ComicInteraction {
@@ -313,7 +315,9 @@ export function parseImagePlan(
       : '';
     const visualState = parseVisualState(entry.visualState);
     const interactions = sanitizeInteractions(entry.interactions, index);
-    images.push({ position, sourceLine, tag, nl, negative, characters, size, evidence, ...(visualState ? { visualState } : {}),
+    images.push({ position, sourceLine, tag, nl, negative, characters, size, evidence,
+      ...(marker ? { groundingPositions: [...marker.positions] } : {}),
+      ...(visualState ? { visualState } : {}),
       ...(marker && position !== marker.position ? { earlyFrame: true, stateSourceLine: positions.get(marker.position) } : {}),
       ...(interactions.length ? { interactions } : {}) });
   }

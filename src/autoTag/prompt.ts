@@ -313,33 +313,32 @@ export async function buildAutoTagMessages(
   // 有库/无库的差别移到示例旁的说明里(照抄库字段 vs 自行补特征),不再靠换样例串体现。
   const sampleTag = '<人数>, <景别>, <主体身份/外貌>, <当前衣着>, <动作与接触点>, <场景>, <光线色调>';
   const sampleNl = '<一句英文自然语言：同一画面的空间关系与氛围，不复述 tag 串>';
-  const comicLocations=['This is the upper right panel.','This is the upper left panel.'];
-  const comicAppearance=library?'girl, long silver hair, red eyes':'girl, short black hair, blue eyes';
+  const comicLocations=['<panel location from the layout>','<panel location from the layout>'];
   // V2 样例:Base 行 + 逐人物条目(对齐 1.3.1 预设的结构)
-  const comicV2SampleTag = `SFW, 1girl, comic, 2 panels, ${comicLocations[0]} Medium shot, welcoming a guest at the doorway., ${comicLocations[1]} Medium shot, walking down a hallway., white borders, warm afternoon light, high complexity`;
+  const comicV2SampleTag = `SFW, <subject count>, comic, <panel count>, ${comicLocations[0]} <panel action and framing>, ${comicLocations[1]} <panel action and framing>, <layout, lighting and visual style>`;
   const comicV2Characters = [
     {
-      name: '小雪',
-      tag: `${comicAppearance}, smiling, medium shot`,
-      panel:comicLocations[0],wardrobe:'white linen dress with a square neckline and short puff sleeves',
+      name: '<character name from source>',
+      tag: '<English appearance, clothing and action from source>',
+      panel:comicLocations[0],wardrobe:'<visible clothing from source>',
       nl: '',
     },
     {
-      name: '小雪',
-      tag: `${comicAppearance}, walking down the hallway, medium shot`,
-      panel:comicLocations[1],outfitView:'white linen dress with a square neckline and short puff sleeves',
+      name: '<character name from source>',
+      tag: '<English appearance, clothing and action from source>',
+      panel:comicLocations[1],outfitView:'<visible clothing from source>',
       nl: '',
     },
   ];
   const sampleImage: Record<string, unknown> = mossOn
     ? {
-        position: 'P2',
-        tag: 'A coherent caption: <subject and count>, <visible appearance and clothing>, <action and relations>, <setting and spatial composition>, <lighting and one visual style>.',
-        evidence: '<从 P2 段照抄的 6~20 字连续原文>',
+        position: '<source P number>',
+        tag: 'In <a setting from the source>, <the source-grounded subject and action> are shown with <spatial composition>, <lighting and palette>, rendered in <one visual style>.',
+        evidence: '<a short, continuous, verbatim quote from this image’s source segment>',
       }
     : comicOn
     ? {
-          position: 'P2',
+          position: '<source P number>',
           tag: comicV2SampleTag,
           nl: '',
           characters: comicV2Characters,
@@ -348,24 +347,25 @@ export async function buildAutoTagMessages(
         }
     : naiCharPromptsOn
     ? {
-        position: 'P2',
-        tag: '1girl, classroom, sunset, medium shot',
-        ...(nlOn ? { nl: 'A girl stands in a classroom with sunset light coming in.' } : {}),
+        position: '<source P number>',
+        tag: '<subject count, setting, action and framing from source>',
+        ...(nlOn ? { nl: '<a concise English description of the same sourced visual facts>' } : {}),
         characters: [
           {
-            name: '小雪',
-            tag: library
-              ? 'girl, long silver hair, red eyes, white dress, waving'
-              : 'girl, short black hair, blue eyes, white dress, waving',
-            ...(nlOn ? { nl: 'The girl waves on the left side of the frame.' } : {}),
+            name: '<character name from source>',
+            tag: '<English appearance, clothing and action from source>',
+            ...(nlOn ? { nl: '<a concise English description of this character from source>' } : {}),
           },
         ],
       }
-    : { position: 'P2', tag: sampleTag, evidence: '<从 P2 段照抄的 6~20 字连续原文>' };
+    : { position: '<source P number>', tag: sampleTag };
+  if (!sampleImage.evidence) {
+    sampleImage.evidence = '<a short, continuous, verbatim quote from this image’s source segment>';
+  }
   if (!comicOn && nlOn && !naiCharPromptsOn) sampleImage.nl = sampleNl;
   if (!comicOn && negativeOn) sampleImage.negative = 'extra people, duplicate character';
   sampleImage.size = profile.lockedSize ?? 'portrait';
-  if (planning === 'fixed-markers') sampleImage.position = 'M1';
+  if (planning === 'fixed-markers') sampleImage.position = '<assigned M marker>';
   const outputShape = JSON.stringify({ images: [sampleImage], changes: [] });
   // NAI 两种写法共用的尾段:角色块的取舍与 Base / 角色的分工不随自然语言开关变
   const naiCharacterRuleTail =
@@ -474,10 +474,10 @@ export async function buildAutoTagMessages(
   // ⚠ 措辞刻意要求「短」和「连续」:早期版本写「10~40 字、逐字摘抄」,
   // 模型于是拼出长串并用省略号跳字(「A...B」),而校验器当时把省略号当标点删掉,
   // 要求整串连续命中——正常输出被全判成幻觉,用户一张图都拿不到。
-  // 现在两边都改了:契约鼓励 6~20 字连续原文,校验器按省略号分段核对。
+  // evidence 是引用凭证而非语义摘要:跨段拼接、改写和翻译都不能作为依据。
   const groundingRule = fixedComicMarkers
-    ? '6b. 每张图必须带 evidence：从该图所属标记段的正文里**照抄一小段连续原文**（6~20 字，能看出画面核心动作或物件即可）。要短、要连续、要能在正文里原样找到；不要改写、不要翻译、不要总结，也不要自己加省略号跳字。对不上会被判为跑偏并重试。'
-    : '6b. 每张图必须带 evidence：从它自己 position 所指那一段的正文里**照抄一小段连续原文**（6~20 字，能看出画面核心动作或物件即可）。要短、要连续、要能在该段原样找到；不要改写、不要翻译、不要总结，也不要自己加省略号跳字。对不上会被判为跑偏并重试。tag 里的每一项都必须来自正文——不要照抄示例里的画面，不要沿用上一楼的内容，不要凭题材想象补人物、衣着或场景。';
+    ? '6b. 每张图必须带 evidence：先确定该图所依据的一个 P 段，再从该图所属标记涵盖的这个 P 段里**照抄一小段连续原文**（6~20 字，能看出画面核心动作或物件即可）。position 必须照抄所属 M 标记；evidence 与标记范围一一对应。不得跨段拼接、改写、翻译、总结或自己加省略号跳字。此前上下文、其他标记和其他图片只能用于连续性，不能作为当前图的 evidence 来源。对不上会判为跑偏并重试。'
+    : '6b. 每张图必须带 evidence：先确定画面核心事实已完整成立的一个 P 段，再从 position 所指的同一段里**照抄一小段连续原文**（6~20 字，能看出画面核心动作或物件即可）。要短、要连续、要能在该段原样找到；不得跨段拼接、改写、翻译、总结或自己加省略号跳字。此前上下文和其他图片只能用于连续性，不能作为当前图的 evidence 来源。对不上会被判为跑偏并重试。tag 里的每一项都必须来自正文——不要照抄示例里的画面，不要沿用上一楼的内容，不要凭题材想象补人物、衣着或场景。';
   const sceneRule = fixedComicMarkers
     ? '6. 画面意图已由标记确定,只组织表达该意图所需的画格,不要在上下文另选场景或改画其他事件。人物取舍以标记意图、正文在场事实与核心互动为准;不强求主角每页出现,不因建档状态裁掉互动参与者,不加入不在场者或无关路人。'
     : '6. 只给“目标正文”选图，不要给此前上下文补图。优先表现正文中玩家主角和主要角色的表情、状态、行动及关系；主要角色单独出镜同样成立，不要求玩家每张都出现，也不得把不在场者加入画面。在不损失主体内容与核心互动的前提下，优先选择不带无关人物的构图，不为凑热闹主动加入路人或人群。主要角色依据设定与剧情判断，不等同于所有已建档角色。';

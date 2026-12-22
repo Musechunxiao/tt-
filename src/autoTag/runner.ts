@@ -37,7 +37,7 @@ import {
   type CharTagField,
 } from '@/state/charTags';
 import { injectImageTags, parseImagePlan, type ImagePlan } from '@/autoTag/protocol';
-import { checkPlanGrounding } from '@/autoTag/grounding';
+import { checkImagePlanGrounding } from '@/autoTag/grounding';
 import {
   clearAutoGenerateForFloor,
   consumeAutoGenerate,
@@ -338,6 +338,7 @@ async function runForFloor(floor: number, opts: RunOptions = {}): Promise<void> 
     const retries = Math.max(0, Math.floor(Number(settings.autoTag.retryCount) || 0));
     let plan: ImagePlan | null = null;
     let lastError = '';
+    let rejectedGroundingError = '';
     /**
      * 因**对应性校验**失败而被拒的那一版(JSON 本身合法)。
      *
@@ -377,22 +378,17 @@ async function runForFloor(floor: number, opts: RunOptions = {}): Promise<void> 
           // 画面是否真的出自正文:只挡「有依据却对不上/找不到」,依据缺失放过。
           // 放在这里而不是解析里,是因为它要读 preparedTarget.segments,且失败应走重试。
           if (!slot) {
-            const grounding = checkPlanGrounding(
-              candidate.images.map(image => ({
-                evidence: image.evidence,
-                position: image.position,
-                segments: preparedTarget.segments,
-              })),
-              settings.autoTag.grounding,
-            );
+            const grounding = checkImagePlanGrounding(candidate, preparedTarget.segments, promptOptions.grounding);
             if (grounding.ok === false) {
               // 留住这一版:若重试也救不回来,它是唯一能出图的东西(见下方兜底)
               rejectedByGrounding = candidate;
+              rejectedGroundingError = grounding.message;
               throw new Error(grounding.message);
             }
           }
           parsed.plan = candidate;
           rejectedByGrounding = null;
+          rejectedGroundingError = '';
         };
         // 有重试时给 source 带上第几次,历史里两条记录一眼看出是重试关系
         const source = slot
@@ -440,11 +436,11 @@ async function runForFloor(floor: number, opts: RunOptions = {}): Promise<void> 
       // 宁可能有一次画面不够贴切,也不让用户一张图都拿不到 —— 判断失误的代价该由
       // 插件承担(提示+可回退),不该由用户承担(空白)。
       plan = rejectedByGrounding;
-      diagnostic('grounding:fallback', { floor, reason: lastError.slice(0, 200) });
+      diagnostic('grounding:fallback', { floor, reason: rejectedGroundingError.slice(0, 200) });
       // 单参调用:项目里 toastr 的类型声明只有 1 个形参,双参会多一个 TS2554
       // (既有 40 个基线错误里多数就是这类)。新代码不再扩大该噪音。
       toastr.warning(
-        `柏宝绘：画面依据对不上，已放行\n${lastError}${retries > 0 ? `（已重试 ${retries} 次）` : ''}\n本次仍按最后一版出图；若频繁出现，可到设置把「画面与正文的校验严格度」调成宽松或关闭。`,
+        `柏宝绘：画面依据未通过校验，已放行最近一份 JSON 有效方案\n${rejectedGroundingError}${retries > 0 ? `（已重试 ${retries} 次）` : ''}\n继续出图流程。${promptOptions.grounding === 'strict' ? '如要减少校验重试，可在设置改为宽松或关闭。' : '如要停止正文依据校验，可在设置将严格度改为关闭。'}`,
       );
     }
     if (!plan) {

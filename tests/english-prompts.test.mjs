@@ -69,6 +69,27 @@ for (const scenario of [
   });
 }
 
+for (const scenario of [
+  { name: 'MOSS natural-language', backend: 'webui', apiFlavor: 'metheus' },
+  { name: 'NAI character prompts', backend: 'nai', profile: naiWithCharacters },
+  { name: 'comic pages', backend: 'nai', profile: naiWithCharacters, comic: true },
+  { name: 'fixed markers', backend: 'nai', planning: 'fixed-markers', comic: true },
+]) {
+  test(`${scenario.name} sample uses source placeholders and includes evidence`, async () => {
+    const prompt = await promptFor(scenario);
+    assert.match(prompt, /"evidence"\s*:\s*"<a short, continuous, verbatim quote from this image’s source segment>"/);
+    assert.match(prompt, scenario.planning === 'fixed-markers'
+      ? /"position"\s*:\s*"<assigned M marker>"/
+      : /"position"\s*:\s*"<source P number>"/);
+  });
+}
+
+test('MOSS caption sample is a natural English sentence template', async () => {
+  const prompt = await promptFor({ backend: 'webui', apiFlavor: 'metheus' });
+  assert.match(prompt, /In <a setting from the source>, <the source-grounded subject and action> are shown with/);
+  assert.match(prompt, /<lighting and palette>, rendered in <one visual style>/);
+});
+
 test('default MOSS spec requires English captions and tags', () => {
   assert.match(api.DEFAULT_MOSS_SPEC, /Every caption and tag string must be written in English\./);
   assert.match(api.DEFAULT_MOSS_SPEC, /visible text.*verbatim in its original language/i);
