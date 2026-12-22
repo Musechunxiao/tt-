@@ -1,4 +1,4 @@
-export { assertPngBase64 as __assertPngBase64Shadow };
+export { assertPngBase64 as __assertPngBase64Shadow } from '@/backends/a1111';
 export {
   A1111_KNOWN_LORAS,
   A1111_LORA_MAX,
@@ -20,11 +20,15 @@ export {
   buildA1111Payload,
   composeA1111Negative,
   composeA1111Prompt,
+  composeMetheusPrompt,
   fetchA1111Models,
   fetchA1111Samplers,
+  formatMetheusLoras,
   generateA1111Image,
   mergeA1111Samplers,
   normalizeA1111,
+  normalizeA1111ApiFlavor,
+  parseMetheusLoras,
   testA1111Connection,
 } from '@/backends/a1111';
 

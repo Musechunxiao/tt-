@@ -9,6 +9,7 @@ import {
   fetchA1111Models,
   fetchA1111Samplers,
   formatA1111Loras,
+  formatMetheusLoras,
   mergeA1111Samplers,
   parseA1111Loras,
   testA1111Connection,
@@ -33,6 +34,7 @@ import { computed, onMounted, ref } from 'vue';
 /** 本渠道是否为当前出图渠道(drawer/设置页/页签徽标共用同一个开关)。 */
 const inUse = computed(() => settings.defaultBackend === 'webui');
 const conn = computed(() => settings.a1111);
+const isMetheus = computed(() => conn.value.apiFlavor === 'metheus');
 
 // 面板重建时从设置回填 LoRA 行(与套词/画幅同一口径:值存在设置里,不靠 ref 记住)
 onMounted(() => syncLoraRowsFromSettings());
@@ -71,15 +73,19 @@ async function runTest() {
     const result = await testA1111Connection(conn.value);
     activeMode.value = result.mode;
     models.value = result.models;
-    samplers.value = await fetchA1111Samplers(conn.value);
+    samplers.value = isMetheus.value ? [] : await fetchA1111Samplers(conn.value);
     const where = result.mode === 'server' ? '经酒馆服务端转发' : '页面直连';
     setResult(
       true,
-      `已连通(${where})${result.models.length ? `,读到 ${result.models.length} 个模型` : ''}${result.currentModel ? `,当前:${result.currentModel}` : ''}`,
+      isMetheus.value
+        ? `Metheus Local API 已连通(${where})`
+        : `已连通(${where})${result.models.length ? `,读到 ${result.models.length} 个模型` : ''}${result.currentModel ? `,当前:${result.currentModel}` : ''}`,
     );
-    modelNote.value = result.models.length
-      ? `共 ${result.models.length} 个。Nightmare 只把「已安装」的模型报给 A1111 接口:模型页里没下载完或缺少必需文件的不会出现在这里。`
-      : '服务端没有返回已安装模型。先在 Nightmare 的模型页装好一个,再点刷新。';
+    modelNote.value = isMetheus.value
+      ? 'Metheus 的当前模型由 Metheus App 选择；模型清单返回的显示名不能安全用于切换模型。'
+      : result.models.length
+        ? `共 ${result.models.length} 个。Nightmare 只把「已安装」的模型报给 A1111 接口:模型页里没下载完或缺少必需文件的不会出现在这里。`
+        : '服务端没有返回已安装模型。先在 Nightmare 的模型页装好一个,再点刷新。';
   } catch (e) {
     setResult(false, (e as Error)?.message ?? '连接失败');
   } finally {
@@ -265,17 +271,50 @@ function clearTest() {
   testMessage.value = '';
   testOk.value = false;
 }
+
+/** Only replace the built-in default address; preserve any custom host the user entered. */
+function onApiFlavorChange() {
+  const current = settings.a1111.url.trim().replace(/\/+$/, '');
+  if (isMetheus.value && (!current || current === 'http://127.0.0.1:8820')) {
+    settings.a1111.url = 'http://127.0.0.1:8081';
+  } else if (!isMetheus.value && current === 'http://127.0.0.1:8081') {
+    settings.a1111.url = 'http://127.0.0.1:8820';
+  }
+  clearTest();
+}
 </script>
 
 <template>
   <div class="panel">
     <p class="bbi-page-intro">
-      A1111 / Forge / reForge / Nightmare 的 <code>/sdapi/v1</code> 接口。手机同机推荐用「酒馆服务端转发」,由宿主代发请求,
-      不受浏览器明文限制与跨域影响。
+      <template v-if="isMetheus">
+        Metheus Local API 的窄兼容模式：仅单图 txt2img；手机同机推荐「酒馆服务端转发」。模型与采样设置在 Metheus App 中选择。
+      </template>
+      <template v-else>
+        A1111 / Forge / reForge / Nightmare 的 <code>/sdapi/v1</code> 接口。手机同机推荐用「酒馆服务端转发」,由宿主代发请求,
+        不受浏览器明文限制与跨域影响。
+      </template>
     </p>
 
     <div class="bbi-sections">
       <Collapsible title="配置" :open="true">
+        <div class="bbi-field">
+          <div class="bbi-field-head">
+            <span class="bbi-field-label">API 方言</span>
+          </div>
+          <select class="bbi-input bbi-select" v-model="settings.a1111.apiFlavor" @change="onApiFlavorChange">
+            <option value="a1111">A1111 / Forge / reForge / Nightmare</option>
+            <option value="metheus">Metheus Local API</option>
+          </select>
+          <p v-if="isMetheus" class="bbi-field-hint">
+            只发送提示词、尺寸、步数、种子和可选 LoRA；不会发送 A1111 的 CFG、采样器、调度器或模型覆盖字段。
+            Metheus → Settings → Local picture API 需先开启。127.0.0.1 同机使用不需要开启 LAN。
+          </p>
+          <p v-else class="bbi-field-hint">
+            Metheus 只实现部分 A1111 请求字段；选择它会启用专用的精简载荷，不会影响其他 A1111 服务器。
+          </p>
+        </div>
+
         <div class="bbi-field">
           <div class="bbi-field-head">
             <span class="bbi-field-label">服务地址</span>
@@ -284,14 +323,17 @@ function clearTest() {
             class="bbi-input"
             type="text"
             v-model="settings.a1111.url"
-            placeholder="http://127.0.0.1:8820"
+            :placeholder="isMetheus ? 'http://127.0.0.1:8081' : 'http://127.0.0.1:8820'"
             spellcheck="false"
             @input="clearTest"
           />
-          <p class="bbi-field-hint">Nightmare 固定 8820;A1111/Forge 常见 7860。跨设备时填手机的局域网 IP。</p>
+          <p class="bbi-field-hint">
+            <template v-if="isMetheus">Metheus 默认监听 127.0.0.1:8081。跨设备访问需在 Metheus 开 LAN（无认证，风险较高）。</template>
+            <template v-else>Nightmare 固定 8820;A1111/Forge 常见 7860。跨设备时填手机的局域网 IP。</template>
+          </p>
         </div>
 
-        <div class="bbi-field">
+        <div v-if="!isMetheus" class="bbi-field">
           <div class="bbi-field-head">
             <span class="bbi-field-label">认证(用户名:令牌)</span>
           </div>
@@ -362,7 +404,17 @@ function clearTest() {
 
       <Collapsible title="出图参数" :open="false">
         <div class="be-grid">
-          <div class="bbi-field">
+          <div v-if="isMetheus" class="bbi-field">
+            <div class="bbi-field-head">
+              <span class="bbi-field-label">模型与采样</span>
+            </div>
+            <p class="bbi-field-hint">
+              在 Metheus App 当前屏幕选择底模与采样设置。Metheus 的模型清单只反映当前选择，且显示名不能用于安全切换模型；
+              柏宝绘不会覆盖模型、CFG、采样器或调度器。
+            </p>
+          </div>
+
+          <div v-else class="bbi-field">
             <div class="bbi-field-head">
               <span class="bbi-field-label">模型(Checkpoint)</span>
             </div>
@@ -401,7 +453,27 @@ function clearTest() {
             </p>
           </div>
 
-          <div class="bbi-field">
+          <div v-if="isMetheus" class="bbi-field">
+            <div class="bbi-field-head">
+              <span class="bbi-field-label">Metheus LoRA</span>
+            </div>
+            <textarea
+              class="bbi-input"
+              rows="3"
+              v-model="settings.a1111.metheusLoraSpec"
+              placeholder="LoRA 目录名@权重，例如：my-lora@1.0"
+              spellcheck="false"
+            />
+            <p class="bbi-field-hint">
+              每行一项，填写 Metheus App LoRA 列表里的目录名，不是 .safetensors 文件名；权重 0–2，1.0 会转换成 API 的 100%。
+              留空时沿用 Metheus App 当前屏幕上的 LoRA。API 不提供可用的 LoRA 清单，目录名需手动核对。
+            </p>
+            <p v-if="formatMetheusLoras(settings.a1111.metheusLoraSpec)" class="bbi-field-hint">
+              实际发送：<code>{{ formatMetheusLoras(settings.a1111.metheusLoraSpec) }}</code>
+            </p>
+          </div>
+
+          <div v-else class="bbi-field">
             <div class="bbi-field-head">
               <span class="bbi-field-label">LoRA</span>
               <button class="bbi-btn bbi-btn-sm" type="button" @click="addLoraRow">+ 加一条</button>
@@ -474,7 +546,7 @@ function clearTest() {
             </p>
           </div>
 
-          <div class="bbi-field">
+          <div v-if="!isMetheus" class="bbi-field">
             <div class="bbi-field-head">
               <span class="bbi-field-label">采样器</span>
             </div>
@@ -491,7 +563,7 @@ function clearTest() {
             </p>
           </div>
 
-          <div class="bbi-field">
+          <div v-if="!isMetheus" class="bbi-field">
             <div class="bbi-field-head">
               <span class="bbi-field-label">调度器</span>
             </div>
@@ -503,7 +575,7 @@ function clearTest() {
             </p>
           </div>
 
-          <div class="bbi-field">
+          <div v-if="!isMetheus" class="bbi-field">
             <div class="bbi-field-head">
               <span class="bbi-field-label">速度预设</span>
             </div>
@@ -529,7 +601,7 @@ function clearTest() {
             <input class="bbi-input" type="number" min="1" max="150" step="1" v-model.number="settings.a1111.steps" />
           </div>
 
-          <div class="bbi-field">
+          <div v-if="!isMetheus" class="bbi-field">
             <div class="bbi-field-head">
               <span class="bbi-field-label">CFG Scale</span>
             </div>
@@ -568,7 +640,8 @@ function clearTest() {
               </select>
             </div>
             <p class="bbi-field-hint">
-              <template v-if="isSdxlSize">SDXL 在 1024² 训练，非方图由引擎裁切，这里给桶值并让主体避开边缘。</template>
+              <template v-if="isMetheus">尺寸会传给 Metheus；最终像素尺寸可能按所选模型的要求调整。</template>
+              <template v-else-if="isSdxlSize">SDXL 在 1024² 训练，非方图由引擎裁切，这里给桶值并让主体避开边缘。</template>
               <template v-else>Nightmare 会把任意值吸到模型最近的桶，这里直接给桶值，免得以为写了 900×1300 就真出 900×1300。</template>
             </p>
           </div>
@@ -599,10 +672,13 @@ function clearTest() {
 
         <div class="bbi-field">
           <div class="bbi-field-head">
-            <span class="bbi-field-label">默认负面提示词</span>
+            <span class="bbi-field-label">{{ isMetheus ? '负面提示（best-effort）' : '默认负面提示词' }}</span>
           </div>
           <input class="bbi-input" type="text" v-model="settings.a1111.negativePrompt" placeholder="lowres, bad anatomy" spellcheck="false" />
-          <p class="bbi-field-hint">与「选一套基础词」成对拉取,只覆盖本栏;会与每个画面的动态负面词合并。</p>
+          <p v-if="isMetheus" class="bbi-field-hint">
+            Metheus 没有独立负面 conditioning；柏宝绘会把它作为 <code>avoid: …</code> 文字合入正向提示词，效果由模型自行理解，不能等同 A1111 负面词。
+          </p>
+          <p v-else class="bbi-field-hint">与「选一套基础词」成对拉取,只覆盖本栏;会与每个画面的动态负面词合并。</p>
         </div>
       </Collapsible>
     </div>

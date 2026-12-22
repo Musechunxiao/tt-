@@ -26,7 +26,15 @@ import { applyRenderProfile, type RenderProfile } from '@/autoTag/renderProfile'
 import type { ImageCharacterPrompt } from '@/autoTag/protocol';
 import { comfySimpleParams, composeNegative, composePositive, validateSimpleConfig, type SimpleGenValues } from '@/backends/comfyTemplates';
 import { generateComfyImage, randomSeed, type ComfyImageResult } from '@/backends/comfyui';
-import { composeA1111Negative, composeA1111Prompt, generateA1111Image, type A1111GenInput, type A1111Settings } from '@/backends/a1111';
+import {
+  composeA1111Negative,
+  composeA1111Prompt,
+  composeMetheusPrompt,
+  formatMetheusLoras,
+  generateA1111Image,
+  type A1111GenInput,
+  type A1111Settings,
+} from '@/backends/a1111';
 import { generateNaiImage, naiRandomSeed, naiSupportsCharacterPrompts } from '@/backends/nai';
 import { effectiveOrientation, parseSize, pickSize, type Orientation } from '@/backends/size';
 import { acquireNaiSlot } from '@/floor/genQueue';
@@ -141,13 +149,18 @@ export function backendStatus(): BackendStatus {
     return { ...base, configured: true, reason: '' };
   }
 
-  // webui = A1111 / Nightmare(/sdapi/v1)。auth 允许为空(A1111 可以不鉴权),
-  // 真缺令牌时服务端会回 401,错误信息比在这里猜更准。
+  // webui = A1111 / Nightmare / Metheus(/sdapi/v1)。auth 允许为空;
+  // 真缺令牌时 A1111 服务端会回 401,错误信息比在这里猜更准。
   {
     const conn = settings.a1111;
-    const base = { backend, model: conn.model.trim() || '服务端当前模型', supportsCharacters: false };
+    const isMetheus = conn.apiFlavor === 'metheus';
+    const base = {
+      backend,
+      model: isMetheus ? 'Metheus App 当前模型' : conn.model.trim() || '服务端当前模型',
+      supportsCharacters: false,
+    };
     if (!conn.url.trim()) {
-      return { ...base, configured: false, reason: '未填写出图服务地址(A1111/Nightmare)' };
+      return { ...base, configured: false, reason: `未填写出图服务地址(${isMetheus ? 'Metheus' : 'A1111/Nightmare'})` };
     }
     return { ...base, configured: true, reason: '' };
   }
@@ -240,15 +253,18 @@ export async function generateImage(
       result = output.result;
       meta = {
         backend: 'webui',
-        model: conn.model.trim() || status.model,
+        model: conn.apiFlavor === 'metheus' ? status.model : conn.model.trim() || status.model,
         width: output.width,
         height: output.height,
         // 快照拼出的最终提示词:机身文本不在 tag 里,不在这里留就永久丢失
-        positive: composeA1111Prompt(conn, genInput),
-        negative: composeA1111Negative(conn, genInput),
+        positive: conn.apiFlavor === 'metheus' ? composeMetheusPrompt(conn, genInput) : composeA1111Prompt(conn, genInput),
+        negative: conn.apiFlavor === 'metheus' ? '' : composeA1111Negative(conn, genInput),
         artist: null,
         vibes: [],
-        params: output.params,
+        params:
+          conn.apiFlavor === 'metheus'
+            ? { ...output.params, loras: formatMetheusLoras(conn.metheusLoraSpec) }
+            : output.params,
       };
       seedUsed = output.seed;
     } else {

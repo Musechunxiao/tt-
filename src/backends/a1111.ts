@@ -7,8 +7,8 @@
  * - direct:页面直接 fetch `http://host:port/sdapi/v1/*`。需要服务端允许浏览器页面(跨域)
  *   且宿主允许明文 http;桌面 SillyTavern + 同机 A1111 时最直接。
  *
- * 两种模式下的 A1111 语义一致:载荷字段走 `/sdapi/v1/txt2img`,图片回 images[0] 的完整
- * PNG base64(与 LocalDream 的裸 RGB 不同,必须按 PNG 处理)。
+ * 两种传输模式都走 `/sdapi/v1/txt2img`,图片回 images[0] 的完整 PNG base64。
+ * Metheus 通过单独的 API flavor 使用精简字段集,不冒充完整 A1111。
  */
 
 import { parseSize, pickSize, type ImageSize, type Orientation } from '@/backends/size';
@@ -17,6 +17,13 @@ import type { GenerationParams } from '@/generationMeta';
 import { getContext } from '@/st/context';
 
 export type A1111Mode = 'server' | 'direct';
+
+/** A1111-compatible API dialect. Metheus implements a narrower local txt2img contract. */
+export type A1111ApiFlavor = 'a1111' | 'metheus';
+
+export function normalizeA1111ApiFlavor(value: unknown): A1111ApiFlavor {
+  return value === 'metheus' ? 'metheus' : 'a1111';
+}
 
 /** 传输模式;历史配置可能是空串,一律按 server 处理。 */
 export function normalizeA1111Mode(value: unknown): A1111Mode {
@@ -48,7 +55,9 @@ export function normalizeA1111Family(value: unknown): A1111Family {
 export type A1111Family = 'anima' | 'sdxl' | 'sdxl_tag';
 
 export interface A1111Settings {
-  /** 服务地址,如 http://127.0.0.1:8820 */
+  /** API dialect: full A1111 or Metheus's documented subset. */
+  apiFlavor: A1111ApiFlavor;
+  /** 服务地址,如 A1111 的 http://127.0.0.1:7860 或 Metheus 的 http://127.0.0.1:8081 */
   url: string;
   /** 底模族:决定自动 tag 用哪份规范、面板给哪套基础词与尺寸。 */
   family: A1111Family;
@@ -82,6 +91,8 @@ export interface A1111Settings {
    * 各 DiT 家族);纯 Anima QNN 包与普通 SDXL 不吃 LoRA,写了会被跳过。
    */
   loraSpec: string;
+  /** Metheus LoRA directory names (`name@weight`), separate from A1111 filenames. */
+  metheusLoraSpec: string;
   /**
    * 上次读到的 LoRA 文件名清单(缓存,只在客户端用)。
    *
@@ -152,6 +163,7 @@ export const A1111_KNOWN_LORAS: string[] = [
 
 export function a1111Defaults(): A1111Settings {
   return {
+    apiFlavor: 'a1111',
     // Nightmare 的 A1111 兼容层固定监听 8820;A1111/Forge 常见 7860,用户自行改。
     url: 'http://127.0.0.1:8820',
     auth: '',
@@ -166,6 +178,7 @@ export function a1111Defaults(): A1111Settings {
     qualityTags: '',
     negativePrompt: 'lowres, bad anatomy, worst quality, low quality',
     loraSpec: '',
+    metheusLoraSpec: '',
     loraNames: [...A1111_KNOWN_LORAS],
     loraExtraNames: [],
     portraitSize: '832×1216',
@@ -198,6 +211,7 @@ function number(value: unknown, fallback: number, min: number, max: number): num
 export function normalizeA1111(raw: unknown, d: A1111Settings): A1111Settings {
   const r = (raw ?? {}) as Partial<Record<keyof A1111Settings, unknown>>;
   return {
+    apiFlavor: normalizeA1111ApiFlavor(r.apiFlavor),
     url: text(r.url, d.url).trim() || d.url,
     auth: text(r.auth, d.auth).trim(),
     mode: normalizeA1111Mode(r.mode),
@@ -211,6 +225,7 @@ export function normalizeA1111(raw: unknown, d: A1111Settings): A1111Settings {
     cfg: cfgValue(r.cfg, d.cfg),
     qualityTags: text(r.qualityTags, d.qualityTags),
     loraSpec: typeof r.loraSpec === 'string' ? r.loraSpec : d.loraSpec,
+    metheusLoraSpec: typeof r.metheusLoraSpec === 'string' ? r.metheusLoraSpec : d.metheusLoraSpec,
     loraNames: Array.isArray(r.loraNames)
       ? r.loraNames.filter((n): n is string => typeof n === 'string' && !!n.trim())
       : d.loraNames,
@@ -270,8 +285,12 @@ export function a1111Base(conn: A1111Settings): string {
   return conn.url.trim().replace(/\/+$/, '');
 }
 
+function apiAuthValue(conn: A1111Settings): string {
+  return normalizeA1111ApiFlavor(conn.apiFlavor) === 'metheus' ? '' : conn.auth.trim();
+}
+
 function authHeader(conn: A1111Settings): Record<string, string> {
-  const auth = conn.auth.trim();
+  const auth = apiAuthValue(conn);
   if (!auth) return {};
   // A1111 风格:`用户名:密码`;Nightmare 只取冒号后那段作令牌。
   try {
@@ -309,7 +328,7 @@ async function readError(response: Response, label: string): Promise<Error> {
   const tokenWords = /a token is needed|unauthorized|invalid token|\b401\b/i.test(detail);
   // Nightmare 的渲染锁:同一时刻只跑一个 run,第二个请求回 `already rendering (api)`。
   // 这不是错误配置,而是「上一张还在算」——单独标记,交给上层等它。
-  const busy = /already rendering|the app is rendering/i.test(detail);
+  const busy = /already rendering|the app is rendering|another generation is running|busy:\s*/i.test(detail);
   const hint =
     busy
       ? '服务端正在算上一张(渲染锁被占),已进入等待重试'
@@ -341,7 +360,7 @@ async function probeServer(conn: A1111Settings, signal?: AbortSignal): Promise<R
   return fetch(`${SERVER_BASE}/ping`, {
     method: 'POST',
     headers: serverHeaders(),
-    body: JSON.stringify({ url: a1111Base(conn), auth: conn.auth.trim() }),
+    body: JSON.stringify({ url: a1111Base(conn), auth: apiAuthValue(conn) }),
     signal,
   });
 }
@@ -402,7 +421,7 @@ export async function fetchA1111Models(conn: A1111Settings, signal?: AbortSignal
       ? await fetch(`${SERVER_BASE}/models`, {
           method: 'POST',
           headers: serverHeaders(),
-          body: JSON.stringify({ url: a1111Base(conn), auth: conn.auth.trim() }),
+          body: JSON.stringify({ url: a1111Base(conn), auth: apiAuthValue(conn) }),
           signal,
         })
       : await fetch(`${a1111Base(conn)}/sdapi/v1/sd-models`, {
@@ -431,7 +450,7 @@ export async function fetchA1111Samplers(conn: A1111Settings, signal?: AbortSign
         ? await fetch(`${SERVER_BASE}/samplers`, {
             method: 'POST',
             headers: serverHeaders(),
-            body: JSON.stringify({ url: a1111Base(conn), auth: conn.auth.trim() }),
+            body: JSON.stringify({ url: a1111Base(conn), auth: apiAuthValue(conn) }),
             signal,
           })
         : await fetch(`${a1111Base(conn)}/sdapi/v1/samplers`, {
@@ -457,16 +476,19 @@ export interface A1111TestResult {
 export async function testA1111Connection(conn: A1111Settings, signal?: AbortSignal): Promise<A1111TestResult> {
   const mode = await resolveMode(conn, signal);
   let models: string[] = [];
-  try {
-    models = await fetchA1111Models(conn, signal);
-  } catch (e) {
-    // 4xx/5xx 是服务端的真实答复(典型:令牌不对),必须让用户看到;
-    // 只有「宿主没有这条路由」(404/501)才当作没有模型清单,继续走完连通判定。
-    const message = String((e as Error)?.message ?? '');
-    if (!/HTTP (404|501)/.test(message)) throw e;
+  const isMetheus = normalizeA1111ApiFlavor(conn.apiFlavor) === 'metheus';
+  if (!isMetheus) {
+    try {
+      models = await fetchA1111Models(conn, signal);
+    } catch (e) {
+      // 4xx/5xx 是服务端的真实答复(典型:令牌不对),必须让用户看到;
+      // 只有「宿主没有这条路由」(404/501)才当作没有模型清单,继续走完连通判定。
+      const message = String((e as Error)?.message ?? '');
+      if (!/HTTP (404|501)/.test(message)) throw e;
+    }
   }
   let currentModel = '';
-  if (mode === 'direct') {
+  if (mode === 'direct' && !isMetheus) {
     try {
       const response = await fetch(`${a1111Base(conn)}/sdapi/v1/options`, {
         headers: { Accept: 'application/json', ...authHeader(conn) },
@@ -543,6 +565,24 @@ export function parseA1111Loras(spec: string | undefined): A1111LoraEntry[] {
     out.push({ name, weight });
   }
   return out;
+}
+
+export interface MetheusLoraEntry {
+  /** Name exactly as shown in Metheus's LoRA list (normally the model directory name). */
+  name: string;
+  /** Metheus API expresses the usual 0–2 weight as a percentage, with 100 meaning 1.0. */
+  pct: number;
+}
+
+/** Convert the shared editable `name@weight` syntax to Metheus's dedicated `loras` field. */
+export function parseMetheusLoras(spec: string | undefined): MetheusLoraEntry[] {
+  return parseA1111Loras(spec).map(({ name, weight }) => ({ name, pct: Math.round(weight * 100) }));
+}
+
+export function formatMetheusLoras(spec: string | undefined): string {
+  return parseMetheusLoras(spec)
+    .map(({ name, pct }) => `${name}@${formatLoraWeight(pct / 100)}`)
+    .join('\n');
 }
 
 /** 权重按两位小数渲染,免得出现 `1.0000000000000002` 这种串。 */
@@ -670,6 +710,17 @@ export function composeA1111Negative(conn: A1111Settings, input: A1111GenInput):
   return [conn.negativePrompt.trim(), (input.negative ?? '').trim()].filter(Boolean).join(', ');
 }
 
+/** Metheus has no negative-conditioning field; keep the limitation visible in prompt text. */
+export function composeMetheusPrompt(conn: A1111Settings, input: A1111GenInput): string {
+  const negative = composeA1111Negative(conn, input);
+  return [
+    conn.qualityTags.trim(),
+    input.prompt.trim(),
+    (input.nl ?? '').trim(),
+    negative ? `avoid: ${negative}` : '',
+  ].filter(Boolean).join(', ');
+}
+
 /** 按方向取像素;解析不出时 832×1216 / 1216×832。 */
 export function a1111Size(conn: A1111Settings, orientation: Orientation): ImageSize {
   const pair = { portraitSize: conn.portraitSize, landscapeSize: conn.landscapeSize };
@@ -680,6 +731,21 @@ export function a1111Size(conn: A1111Settings, orientation: Orientation): ImageS
 
 export function buildA1111Payload(conn: A1111Settings, input: A1111GenInput): Record<string, unknown> {
   const size = a1111Size(conn, input.size);
+  if (normalizeA1111ApiFlavor(conn.apiFlavor) === 'metheus') {
+    const payload: Record<string, unknown> = {
+      prompt: composeMetheusPrompt(conn, input),
+      steps: Math.min(150, Math.max(1, Math.round(conn.steps) || 28)),
+      width: size.width,
+      height: size.height,
+      // Metheus uses the A1111 convention: a negative seed requests a random seed.
+      seed: Number.isFinite(input.seed) && input.seed >= 0 ? Math.trunc(input.seed) : -1,
+    };
+    const loras = parseMetheusLoras(conn.metheusLoraSpec);
+    // Omitting an empty list intentionally leaves the current Metheus UI LoRA selection alone.
+    if (loras.length) payload.loras = loras;
+    return payload;
+  }
+
   const payload: Record<string, unknown> = {
     prompt: composeA1111Prompt(conn, input),
     negative_prompt: composeA1111Negative(conn, input),
@@ -847,9 +913,10 @@ export interface A1111WaitInfo {
 export class A1111BusyError extends Error {
   readonly waitedMs: number;
   readonly holder: string;
-  constructor(holder: string, waitedMs: number) {
-    const who = holder === 'canvas' ? 'Nightmare 前台正在出一张' : '上一个请求还在算';
-    super(`服务端一直占着渲染锁(${who}),等了 ${Math.round(waitedMs / 1000)} 秒仍未排上。等它出完再试,或去 Nightmare 里停掉当前任务`);
+  constructor(holder: string, waitedMs: number, apiFlavor: A1111ApiFlavor = 'a1111') {
+    const app = apiFlavor === 'metheus' ? 'Metheus' : 'Nightmare';
+    const who = holder === 'canvas' ? `${app} 前台正在出一张` : '上一个请求还在算';
+    super(`服务端一直占着渲染锁(${who}),等了 ${Math.round(waitedMs / 1000)} 秒仍未排上。等它出完再试,或去 ${app} 里停掉当前任务`);
     this.name = 'A1111BusyError';
     this.holder = holder;
     this.waitedMs = waitedMs;
@@ -887,7 +954,18 @@ function holderOf(error: unknown): string {
   const text = (error as Error | undefined)?.message ?? '';
   const match = text.match(/already rendering \(([^)]+)\)/i);
   if (match) return match[1];
+  if (/another generation is running|busy:/i.test(text)) return 'api';
   return /the app is rendering/i.test(text) ? 'canvas' : '未知';
+}
+
+/** Direct Metheus requests need an explicit interrupt because aborting fetch may not stop inference. */
+function interruptMetheus(conn: A1111Settings): void {
+  void fetch(`${a1111Base(conn)}/sdapi/v1/interrupt`, {
+    method: 'POST',
+    headers: { Accept: 'application/json' },
+  }).catch(() => {
+    // The original request is already cancelled; interruption is best effort and must not mask it.
+  });
 }
 
 /**
@@ -936,7 +1014,9 @@ async function generateExclusively(
     } catch (error) {
       if (!isBusy(error)) throw error;
       const waitedMs = Date.now() - startedAt;
-      if (waitedMs >= a1111BusyPolicy.waitMs) throw new A1111BusyError(holderOf(error), waitedMs);
+      if (waitedMs >= a1111BusyPolicy.waitMs) {
+        throw new A1111BusyError(holderOf(error), waitedMs, normalizeA1111ApiFlavor(conn.apiFlavor));
+      }
       onWait?.({ waitedMs, holder: holderOf(error) });
       await sleep(a1111BusyPolicy.pollMs, signal);
     }
@@ -956,7 +1036,7 @@ async function sendA1111Once(
       ? {
           method: 'POST',
           headers: serverHeaders(),
-          body: JSON.stringify({ url: a1111Base(conn), auth: conn.auth.trim(), ...payload }),
+          body: JSON.stringify({ url: a1111Base(conn), auth: apiAuthValue(conn), ...payload }),
           signal,
         }
       : {
@@ -966,7 +1046,18 @@ async function sendA1111Once(
           signal,
         };
 
-  const response = await fetch(endpoint, init);
+  if (signal?.aborted) throw abortError(signal);
+  const isMetheusDirect = mode === 'direct' && normalizeA1111ApiFlavor(conn.apiFlavor) === 'metheus';
+  const onAbort = () => {
+    if (isMetheusDirect) interruptMetheus(conn);
+  };
+  signal?.addEventListener('abort', onAbort, { once: true });
+  let response: Response;
+  try {
+    response = await fetch(endpoint, init);
+  } finally {
+    signal?.removeEventListener('abort', onAbort);
+  }
   if (!response.ok) throw await readError(response, '出图');
 
   const text = await response.text();
@@ -978,28 +1069,31 @@ async function sendA1111Once(
   }
   const first = Array.isArray(data.images) ? data.images[0] : undefined;
   const base64 = typeof first === 'string' ? first.replace(/^data:image\/[a-z+.-]+;base64,/i, '') : '';
-  assertPngBase64(base64, '出图');
+  const imageDimensions = assertPngBase64(base64, '出图');
 
   const size = a1111Size(conn, input.size);
+  const isMetheus = normalizeA1111ApiFlavor(conn.apiFlavor) === 'metheus';
   const actualSeed = parseSeed(data.info) ?? input.seed;
   return {
     result: {
       url: `data:image/png;base64,${base64}`,
-      filename: `a1111-${Date.now()}.png`,
+      filename: `${isMetheus ? 'metheus' : 'a1111'}-${Date.now()}.png`,
       format: 'png',
       // data URL 不需要释放
       revoke() {},
     },
     seed: actualSeed,
-    width: size.width,
-    height: size.height,
-    params: {
-      mode: mode === 'server' ? 'a1111-server' : 'a1111-direct',
-      sampler: conn.sampler,
-      scheduler: conn.scheduler,
-      steps: Math.round(conn.steps),
-      cfg: conn.cfg,
-      baseModel: conn.model,
-    },
+    width: isMetheus ? imageDimensions.width : size.width,
+    height: isMetheus ? imageDimensions.height : size.height,
+    params: isMetheus
+      ? { mode: `metheus-${mode}`, steps: Math.round(conn.steps) }
+      : {
+          mode: mode === 'server' ? 'a1111-server' : 'a1111-direct',
+          sampler: conn.sampler,
+          scheduler: conn.scheduler,
+          steps: Math.round(conn.steps),
+          cfg: conn.cfg,
+          baseModel: conn.model,
+        },
   };
 }
