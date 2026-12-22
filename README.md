@@ -1,142 +1,50 @@
-# 柏宝绘 · A1111/Nightmare 版
+# 柏宝绘 · 图片生成后端扩展
 
-把 Nightmare（或任何 A1111 / Forge / reForge）接入柏宝绘出图。
+为柏宝绘补充 A1111-compatible 与 Metheus Local API 出图，并提供独立的 Metheus MOSS-Image 自动提示词规范。
 
-柏宝绘 0.4.29 的「WebUI 渠道」是空壳（面板禁用、入口隐藏、生成器只分派 NAI/ComfyUI），
-本仓库把那部分补成真正可用的后端，可以直接填地址出图，其它渠道行为不变。
+本版版本：`0.4.35+a1111.16`。基于上游柏宝绘代码并保留 NAI 与 ComfyUI 原有流程。
 
-- 版本：`0.4.29+a1111.7`（基于上游 0.4.29）
-- 上游：https://github.com/stilljy-commits/ST-BaiBai-Image
-- `auto_update: false` —— 不会被上游自动覆盖
+## 安装与更新
 
-## 安装（酒馆「安装扩展」里填仓库地址）
+在酒馆扩展安装入口填写用户仓库的 Git 地址。安装后重启酒馆或刷新页面；不要与原版柏宝绘同时启用，因为两者共享设置与图库。
 
-把本仓库地址填进 酒馆 → 扩展 → 安装扩展 即可，安装后目录名即仓库名 `baibai-a1111`。
+## Metheus Local API / MOSS-Image
 
-- GitHub/Gitee：`https://github.com/<账号>/baibai-a1111.git`
-- 本机自建：`http://127.0.0.1:8099/baibai-a1111.git`（用目录里的 `start-git-server.sh` 起 smart HTTP 服务，
-  已实测 `git clone` 在 protocol v0/v2 下均可用）
+1. 在 Metheus App 中开启 Settings → Local picture API。手机同机连接使用 `http://127.0.0.1:8081`，不必打开 LAN；跨设备时才开启 LAN，接口没有认证，不应暴露在不可信网络。
+2. 柏宝绘 → 渠道 → A1111-compatible → API 方言选择 **Metheus Local API**，测试连接后启用该渠道。
+3. 模型与采样参数由 Metheus App 当前选择；柏宝绘发送单图提示词、宽高、步数、种子及可选 LoRA 目录名/强度。
+4. 自动 tag 请求仅在 Metheus 方言下拼入 **MOSS-Image 规范**。普通场景以连贯 caption 为主，标签序列可用但不要求。MOSS 官方还记录了实验性 Layout JSON，但插件自动配图协议目前只输出 caption 或标签字符串，不会生成 Layout。
+5. NAI 后端只使用 NAI 自己的提示词规范与协议，绝不会附加 MOSS 规则。普通 A1111-compatible 方言也不附加 MOSS 规范。
 
-装完重启酒馆 / 刷新，扩展列表出现 **柏宝绘 · A1111/Nightmare**。
-**不要与原版柏宝绘同时启用**：两者共用 `extension_settings['baibai_image']` 与同一套图库、楼层标记。
+Metheus Local API 没有独立负面 conditioning。柏宝绘将负面词以 `avoid: …` 文字合入正向 prompt，这是 best-effort 提示，不等同真正的负面引导。
 
-## 配置
+MOSS 模型指认说明：本插件以 OpenMOSS/MOSS-Image 官方文档作为 Metheus「MOSS」提示词规则的依据。若用户在 Metheus 中使用的模型并非 OpenMOSS/MOSS-Image，需要提供该模型名称或官方文档后再调整规则。
 
-1. Nightmare → 设置 → 高级 → API → 打开 **Listen on the local network**，复制 token；先装好并选中模型。
-2. 柏宝绘 → 渠道 → **A1111**：
-   - 服务地址：`http://127.0.0.1:8820`（A1111/Forge 常见 `7860`）
-   - 认证：`用户名:令牌`，例如 `tavern:<token>`；不鉴权的 A1111 留空
-   - 传输方式：**酒馆服务端转发 /api/sd**（手机推荐，绕开 WebView 明文与 CORS）/ 页面直连 `/sdapi/v1`
-   - 模型、采样器、调度器、步数、CFG、横竖尺寸、正负面词按模型填
-3. 点「测试连接」→「使用此渠道出图」。
+## A1111-compatible
 
-### Metheus Local API
+标准 A1111、Forge、reForge 等兼容服务使用其 `/sdapi/v1` 接口。原扩展中的 Nightmare 默认地址为 `http://127.0.0.1:8820`；标准 A1111/Forge 常见地址为 `http://127.0.0.1:7860`，不同服务以自身监听地址为准。可选择酒馆服务端转发或页面直连；认证、模型、采样器、调度器、步数、CFG 和尺寸按服务端支持情况配置。
 
-在「API 方言」选择 **Metheus Local API**。Metheus App 中打开 Settings → Local picture API；同一台手机上的酒馆用
-`http://127.0.0.1:8081`，不必打开 LAN。跨设备访问才需要 Metheus 的 LAN 开关；该接口没有认证，不要在不可信网络开放。
+## 提示词设置
 
-Metheus App 负责当前模型与采样设置；柏宝绘只传单图提示词、宽高、步数、种子，以及可选的 LoRA 目录名和百分比强度。
-它没有独立负面词协议，柏宝绘会把负面词作为 `avoid: …` 正向文字提示（best-effort），不等同真正的负面 conditioning。
-Metheus LoRA 请在专用栏逐行写 App 中的目录名，可附 `@权重`（1.0 = API 的 100）；留空则沿用 Metheus App 当前 LoRA。
-这不是完整 A1111 兼容：不支持模型覆盖、CFG、采样器、调度器、图生图、逐人物结构化提示或漫画 V2。
+设置 → 自定义提示词中可单独编辑：
+- NAI 规范与 NAI 思维检查（仅 NAI 后端使用）。
+- MOSS-Image 规范与思维检查（仅 Metheus Local API 使用）。
+- ComfyUI 的独立规范与思维检查。
+- 通用破限词（可自定义）。
 
-## 变更
+旧版 Anima/SDXL 底模族选择、提示词、套词和速度预设已移除；历史旧字段不会再用于自动 tag。
 
-- `+a1111.7`：修「一直解析失败」。模型给的是省略号压缩摘抄（`A...B`），旧校验删掉省略号后
-  要求整串连续命中，正常输出被全判幻觉。现按省略号分段逐段顺序核对；校验分宽松/严格/关闭
-  三档；重试耗尽仍按最后一版合法结果出图并给出可回退警告；契约把 evidence 收短到 6~20 字。
-
-- `+a1111.6`：修「提示词完全不符合剧情」。根因是 few-shot 示例写死了具体画面（白裙少女 /
-  教室日落），模型把它当默认值照搬。示例与规范例句全部改成槽位占位；新增 evidence 原文依据
-  与对应性校验（位置选错 vs 瞎编分开判）；重试会把上一轮失败原因喂回模型；
-  A1111 补上此前从不请求的动态 negative；不再让模型套用未下发的 ComfyUI 规则。
-
-- `+a1111.5`：自定义提示词补 SDXL 三件套（破限词 / 规范 / 思维链），各有一条独立编辑槽；
-  顶部加「A1111 读取哪一族提示词」选择栏（跟随面板 / 钉死 Anima / 钉死 SDXL）。
-  修复两个下拉关闭后弹回「选一套…」的问题（选择落盘 presetId/sizeId），
-  并修掉只读 computed 上绑 v-model 导致的显示不跟随。
-
-- `+a1111.4`：渠道面板新增「底模族」开关（Anima / SDXL）。选 SDXL 后自动 tag 会换成
-  SDXL 规范（连贯短句、负面 5~8 词、风格词只一个、主体别贴边），面板也给 SDXL 的
-  8 套基础词与 6 档画幅；Anima 族维持原样。两份规范与思维链互不串台。
-
-- `+a1111.3`：新增「A1111 / Anima 规范」+ 思维链（设置 → 自定义提示词），自动 tag 会拿到
-  「按剧情取可视事实」与「Anima 不吃 `(tag:1.2)`/`::`/`[]`、NAI 才吃」这两条硬约束；
-  渠道面板新增可拉取的基础词套（日漫 / 半写实 / 写实 / 少女 / 萝莉 / 人妻 / 古风 / 写真）
-  与 Nightmare 常见画幅（1:1、3:4、2:3、9:16、1:2，一次写竖屏 + 横屏）。
-
-- `+a1111.2`：修 `already rendering`(HTTP 500)。撞上 Nightmare 的渲染锁不再直接失败，改为退避重排
-  （最长 4 分钟，撞的是前台出图会提示去 App 停掉）；本客户端多次出图也串行化，不再自己撞自己。
-  采样器面板改成真下拉并按「采样器 × 调度器」8×3 给全（WebView 的 datalist 不可靠，
-  之前只显示一项就是这个原因），LCM 自动发 Automatic 调度。
-- `+a1111.1`：首版，补齐 A1111 渠道。
-
-## 校验严格度
-
-| 档位 | 判法 | 什么时候用 |
-|---|---|---|
-| 宽松（默认） | evidence 切段后多数命中即过 | 日常。模型漏抄一两段不该导致出图失败 |
-| 严格 | 每段都要逐字命中 | 把它当质量闸门、宁可多试几次 |
-| 关闭 | 不校验，只写不拦 | 频繁被误拦时直接用这个 |
-
-位置在「设置 → 自动 tag → 画面与正文的校验严格度」。
-
-写这个开关的理由很实在：**校验器自己也会出错**。初版把省略号摘抄判成幻觉，用户侧表现就是
-一张图都出不来。留一个能一键降级的口子，比让用户去改源码现实。
-
-另外重试耗尽后不再全盘失败——若有一版 JSON 合法、只是没通过依据校验，照样按那一版出图，
-附一条警告。质量守卫的误判代价由插件承担（提示 + 可回退），不该让用户承担（空白）。
-
-## 画面为什么会对不上剧情
-
-三类原因，都已处理：
-
-1. **few-shot 的毒**。契约里给模型的格式样例写着 `"tag":"1girl, short black hair, white dress"`。
-   示例在 few-shot 里的权重远高于规则文字，模型会把具体名词当默认值——正文是雨夜玄关两人，
-   出图却是白裙少女。现在样例只给槽位（`<人数>, <景别>, <主体身份/外貌>, …`），
-   两族规范里的例句也改成槽位顺序，一个具体名词都不给。
-2. **没有可核对的依据**。只写「不要编造」没用。现在每张图必须带 `evidence`——
-   从它自己 `position` 那段逐字摘抄的短语，插件与原文比对：依据落在别的段 = 位置选错，
-   哪儿都找不到 = 跑偏，都走重试，并把具体原因喂回模型。
-3. **规范与契约打架**。A1111 规范要求写本画面的 negative，契约却既不请求也不给键；
-   还让模型「按已下发的 ComfyUI 规范转义括号」，而 webui 根本没下发那份。都改了。
-
-## 提示词族 vs 底模族
-
-两个开关管的不是同一件事，别指望改一个另一个跟着变：
-
-| | 在哪 | 管什么 |
-|---|---|---|
-| 底模族 | 渠道面板 | **出图**：尺寸桶、引擎裁切行为、给哪套基础词与画幅 |
-| 读取哪一族提示词 | 设置 → 自定义提示词顶部 | **写词**：读哪份破限词 / 规范 / 思维链 |
-
-留「跟随」时切底模即切口径；钉死某一族适合服务端挂着 SDXL 底模却想沿用 Anima 那套词，
-或者用同一条对话在两种口径下对比，不必来回改面板。
-
-## 底模族怎么选
-
-Nightmare 默认装的是 Anima 一类的动画底子；换成 SDXL 底模后在渠道面板把「底模族」切到 SDXL。
-`/sdapi/v1/sd-models` 只回 id 与标题、没有 family 字段，所以这一步不做自动探测——靠名字猜
-（SDXL 常带 xl）会误判动漫微调。
-
-## 已知限制
-
-- 停止只中断酒馆侧等待；对应服务端的 `/interrupt`(A1111) 与 `/cancel`(Nightmare) 不同，需去各自界面真停。
-- A1111 兼容层不回传采样步，没有逐步进度。
-- 换模型走每次请求的 `override_settings.sd_model_checkpoint`，不依赖服务端 `/progress` 的 `state.job_count`。
-- 不支持 Hires fix / ADetailer / LoRA / 图生图（这些需要 Nightmare 原生 `/run`）。
-
-## 从源码构建
+## 开发校验
 
 ```bash
-npm i
-npx vite build      # 产出 dist/index.js + dist/index.css
+npm install
+npm run test
+npm run build
 ```
 
-依赖只有 `vue@3.5.41` 与 `fflate@0.8.3`。构建细节见上游发布包 sourcemap 还原说明（`src/styles/base.css`
-与 `release-notes.json` 在上游未随包发布，本仓库已补回）。
+运行 `npm test` 会从当前源码构建离线测试 bundle，并运行 A1111/Metheus API 合约、提示词隔离、设置迁移、图片标签与校验测试；只用本地替身，不请求真实模型。旧 `test/run.mjs` 属忽略的历史测试，不用于发布验证。
 
-## 许可与归属
+## 参考文档
 
-上游作者：柏柏（stilljy-commits）。本仓库仅做 A1111 渠道的实现补全，其余代码与界面均来自上游 0.4.29，
-请遵守上游仓库的授权与使用条款。
+- [OpenMOSS/MOSS-Image README](https://github.com/OpenMOSS/MOSS-Image/blob/a8b4ca1e2b4b6e863fb9ba054addf084fa5a4484/README.md)
+- [OpenMOSS/MOSS-Image User Guide](https://github.com/OpenMOSS/MOSS-Image/blob/a8b4ca1e2b4b6e863fb9ba054addf084fa5a4484/USERGUIDE.md)

@@ -287,9 +287,14 @@ async function runForFloor(floor: number, opts: RunOptions = {}): Promise<void> 
     // 单槽重写:协议强制「恰好 1 张」,并把该槽位当前提示词与其余槽位摘要带给模型
     // (锚住同一个画面、别抢别人的画面)。min/max 要同时覆盖 build 的规则文案与下面的
     // parse 校验,只改一处会自相矛盾。
-    const promptOptions = slot
-      ? { ...settings.autoTag, minImages: 1, maxImages: 1 }
-      : settings.autoTag;
+    // Snapshot all prompt-facing options before buildAutoTagMessages awaits host context
+    // (world info/persona/card). In particular, keep MOSS custom guidance stable if the
+    // user edits settings while this request is being assembled.
+    const promptOptions = {
+      ...settings.autoTag,
+      prompts: { ...settings.autoTag.prompts },
+      ...(slot ? { minImages: 1, maxImages: 1 } : {}),
+    };
     // 协议形态开跑时快照一次:写协议、验收与收尾同一份,用户中途拨开关也不会前后不一
     const profile = autoTagProfile();
     const environment = captureAutoTagEnvironment(profile);
@@ -356,6 +361,8 @@ async function runForFloor(floor: number, opts: RunOptions = {}): Promise<void> 
             preparedTarget.segments,
             promptOptions.minImages,
             promptOptions.maxImages,
+            undefined,
+            environment.backend === 'webui' && environment.apiFlavor === 'metheus',
           );
           // 单槽重写忽略本次 changes,不校验建档 nl —— 校验它会为一份会被丢弃的
           // changes 白白消耗重试次数。NAI 关了自然语言时协议不要 nl,也就不验。

@@ -1,19 +1,18 @@
 {
-  "display_name": "柏宝绘 · A1111/Nightmare",
+  "display_name": "柏宝绘 · A1111 / Metheus",
   "loading_order": 100,
   "requires": [],
   "optional": [],
-  "js": "dist/index.js?ver=0.4.35+a1111.15",
+  "js": "dist/index.js?ver=0.4.35+a1111.16",
   "author": "柏柏",
-  "version": "0.4.35+a1111.15",
+  "version": "0.4.35+a1111.16",
   "homePage": "https://github.com/stilljy-commits/ST-BaiBai-Image",
   "auto_update": false,
   "minimum_client_version": "1.12.13",
   "release_notes": [
-    "修复「一直解析失败」：模型给的是带省略号的压缩摘抄（「将四份密密麻麻...齐刷刷高举过头顶」），旧校验把省略号当标点删掉、要求整串连续命中，于是正常输出被全部判成幻觉。现在按省略号切成多段，逐段在原文里按顺序核对，这种写法正常通过。",
-    "校验分三档：宽松（默认，多数依据对上即过）/ 严格（每段都要命中）/ 关闭（不校验）。设置 → 自动 tag 里有选择栏，被误拦时不用改代码就能降级。",
-    "重试耗尽不再一张图都不出：若有一版 JSON 合法、只是没通过依据校验，仍按那一版出图并给一条可关闭的警告。判断失误的代价由插件承担（提示 + 可回退），不该让用户拿空白。",
-    "契约措辞改短：evidence 从「10~40 字逐字摘抄」改为「6~20 字连续原文」，并明确别自己加省略号跳字——旧措辞本身就在诱使模型拼长串。"
+    "移除旧版 Anima、SDXL 及动漫 SDXL 的提示词规范、套词/尺寸/速度预设与底模族选择；历史旧字段在设置归一化时不再保留。",
+    "新增仅供 Metheus Local API 使用的 MOSS-Image 提示词规范与自查：普通画面优先连贯 caption，也可使用有序 tag 序列；官方实验性 Layout JSON 尚未接入自动配图。NAI 继续读取自己的独立规范，互不拼接。",
+    "模型说明根据 OpenMOSS/MOSS-Image 一手文档整理；Metheus 中的“MOSS”按 MOSS-Image 处理，若指不同模型需再核对其版本文档。"
   ],
   "css": ""
 }

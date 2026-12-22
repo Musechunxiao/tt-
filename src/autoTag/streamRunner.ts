@@ -444,7 +444,8 @@ async function analyze(s: Session, job: Job): Promise<Payload> {
     try {
       await completion(s, messages, job.controller.signal, raw => {
         responseChars = raw.length;
-        const parsed = parseImagePlan(raw, target.segments, 1, 1, batch.markerTargets);
+        const parsed = parseImagePlan(raw, target.segments, 1, 1, batch.markerTargets,
+          s.generation.backend === 'webui' && s.generation.a1111.apiFlavor === 'metheus');
         // 与 runner 同一口径:画面必须能在正文里找到出处,否则判失败走重试。
         const grounding = checkPlanGrounding(
           parsed.images.map(image => ({ evidence: image.evidence, position: image.position, segments: target.segments })),
@@ -503,7 +504,8 @@ async function analyzeBatch(s: Session, jobs: Job[], ready?: (index:number,paylo
       if(job.controller.signal.aborted||accepted.has(index))continue;
       if(!byId.has(id)||duplicates.has(id))break;
       try{
-        const parsed=parseImagePlan(JSON.stringify({changes:part.changes,images:[byId.get(id)]}),batch.target.segments,1,1,batch.markerTargets);
+        const parsed=parseImagePlan(JSON.stringify({changes:part.changes,images:[byId.get(id)]}),batch.target.segments,1,1,batch.markerTargets,
+          s.generation.backend === 'webui' && s.generation.a1111.apiFlavor === 'metheus');
         if(!batch.groups[index].positions.includes(parsed.images[0].position))throw new Error('逐页返回错配标记');
         const fingerprint=JSON.stringify(parsed.images[0]),changes=JSON.stringify(parsed.changes);
         if(changesFingerprint!==undefined&&changesFingerprint!==changes)throw new Error('逐页返回修改了已确认的角色变化');
@@ -519,7 +521,8 @@ async function analyzeBatch(s: Session, jobs: Job[], ready?: (index:number,paylo
     await completion(s, messages, controller.signal, raw => {
       if(controller.signal.aborted||!ownerValid(s))throw new DOMException('Cancelled','AbortError');
       responseChars = raw.length;
-      const parsed = parseImagePlan(raw, batch.target.segments, jobs.length, jobs.length, batch.markerTargets);
+      const parsed = parseImagePlan(raw, batch.target.segments, jobs.length, jobs.length, batch.markerTargets,
+        s.generation.backend === 'webui' && s.generation.a1111.apiFlavor === 'metheus');
       const ordered=splitStreamBatch(parsed, batch); // Check ownership before mutating the shared appearance library.
       if(progressive){
         const part=standardPagePrefix(raw);
@@ -722,7 +725,8 @@ async function supplement(s: Session, count: number): Promise<void> {
     for (let attempt = 0; attempt <= Math.max(0, s.options.retryCount); attempt++) {
       if (controller.signal.aborted) return;
       try {
-        await completion(s, messages, controller.signal, raw => { plan = preparePlan(s, parseImagePlan(raw, target.segments, needed, needed), anchors, archivedOutfits(archive?.changes), true, outfitLocks, archive && archivedWear(archive.changes),appearanceLocks); },'流式配图 · 文末补充');
+        await completion(s, messages, controller.signal, raw => { plan = preparePlan(s, parseImagePlan(raw, target.segments, needed, needed, undefined,
+          s.generation.backend === 'webui' && s.generation.a1111.apiFlavor === 'metheus'), anchors, archivedOutfits(archive?.changes), true, outfitLocks, archive && archivedWear(archive.changes),appearanceLocks); },'流式配图 · 文末补充');
         if (plan) break;
       } catch (error) { lastError = error; }
     }

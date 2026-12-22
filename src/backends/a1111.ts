@@ -30,37 +30,11 @@ export function normalizeA1111Mode(value: unknown): A1111Mode {
   return value === 'direct' ? 'direct' : 'server';
 }
 
-/** 未知值一律按 anima(Nightmare 的默认底子),免得老配置掉到 SDXL 口径上写出不匹配的词。 */
-export function normalizeA1111Family(value: unknown): A1111Family {
-  if (value === 'sdxl') return 'sdxl';
-  if (value === 'sdxl_tag') return 'sdxl_tag';
-  return 'anima';
-}
-
-/**
- * 服务端跑的是哪一族模型。只影响**提示词规范与套词**,不影响请求体
- * (A1111 协议里两者同构,差别全在词怎么写)。
- *
- * ⚠ 三族而不是两族:SDXL 这一档必须再劈开。
- * - `sdxl`   = 写实向 SDXL(Juggernaut / RealVis / CyberRealistic):吃连贯英文短句。
- * - `sdxl_tag` = 动漫向 SDXL 微调(Illustrious / Pony / NoobAI / Animagine):吃
- *   **danbooru tag 串 + 质量词**,与 Anima 同源的词形,只是换成了 SDXL 的文本编码器。
- *   Nightmare 自己的 `P_ILLUSTRIOUS` 就是纯 tag 串(`1girl, solo, blue twintails…`),
- *   而 `P_CYBERREALISTIC` 才是「质量词 + 一句自然语言」——它自家数据就把这条分界写死了。
- *   把动漫 SDXL 当写实 SDXL 喂短句,是这批底模最容易踩、也最伤画质的一处错配。
- *
- * ⚠ 为什么必须用户选而不是自动探测:`/sdapi/v1/sd-models` 只回 id 与标题,
- * 没有 family 字段,靠名字猜(SDXL 常带 xl)会误判动漫微调。让用户选一次更可靠。
- */
-export type A1111Family = 'anima' | 'sdxl' | 'sdxl_tag';
-
 export interface A1111Settings {
   /** API dialect: full A1111 or Metheus's documented subset. */
   apiFlavor: A1111ApiFlavor;
   /** 服务地址,如 A1111 的 http://127.0.0.1:7860 或 Metheus 的 http://127.0.0.1:8081 */
   url: string;
-  /** 底模族:决定自动 tag 用哪份规范、面板给哪套基础词与尺寸。 */
-  family: A1111Family;
   /** Basic 凭据原文 `用户名:令牌`;Nightmare 认冒号后的令牌。空串=不鉴权。 */
   auth: string;
   mode: A1111Mode;
@@ -118,24 +92,11 @@ export interface A1111Settings {
   portraitSize: string;
   /** 横屏尺寸,如 1216×832。 */
   landscapeSize: string;
-  /**
-   * 上次点选的基础词套 id(如 `gufeng` / `sd_gufeng`),空串=没选过。
-   *
-   * ⚠ 为什么落盘而不是用面板里的 ref:面板关闭再打开、切页签、KeepAlive 失效都会
-   * 重建组件,ref 一归零下拉就弹回「选一套…」——用户会以为自己的选择丢了。
-   * 存进设置后,下拉值由「上次点了哪套」恢复,只有用户自己切换时才变。
-   */
-  presetId: string;
-  /** 上次点选的画幅套 id(如 `2x3` / `s2x3`),空串=没选过。语义同 presetId。 */
-  sizeId: string;
 }
 
 /**
- * 本次这台设备上 `Download/Nightmare/models/_loras/` 的实际内容(21 个).
- *
- * ⚠ 这是一份**快照**,不是服务端查询:TT 插件沙箱没有列目录的命令,读不到实时清单。
- * 保留它的价值是「第一次打开面板就有东西可选」,而不是权威。用户装了新 LoRA 后,
- * 用面板上的「补充名字」加进去即可(见 `loraExtraNames`)。
+ * 本机安装时的已知 LoRA 名称快照，仅作为候选项；它不是服务端实时清单。
+ * 保留此列表与提示词模型族/基础词预设无关。
  */
 export const A1111_KNOWN_LORAS: string[] = [
   '1_fengge.safetensors',
@@ -164,12 +125,10 @@ export const A1111_KNOWN_LORAS: string[] = [
 export function a1111Defaults(): A1111Settings {
   return {
     apiFlavor: 'a1111',
-    // Nightmare 的 A1111 兼容层固定监听 8820;A1111/Forge 常见 7860,用户自行改。
+    // 原扩展默认 Nightmare 端口；标准 A1111/Forge 常见 7860，Metheus 用户可切方言。
     url: 'http://127.0.0.1:8820',
     auth: '',
     mode: 'server',
-    // Nightmare 默认装的是 Anima 一类的动画底子;换成 SDXL 底模时在这里切。
-    family: 'anima',
     model: '',
     sampler: 'DPM++ 2M SDE',
     scheduler: 'Karras',
@@ -183,8 +142,6 @@ export function a1111Defaults(): A1111Settings {
     loraExtraNames: [],
     portraitSize: '832×1216',
     landscapeSize: '1216×832',
-    presetId: '',
-    sizeId: '',
   };
 }
 
@@ -215,7 +172,6 @@ export function normalizeA1111(raw: unknown, d: A1111Settings): A1111Settings {
     url: text(r.url, d.url).trim() || d.url,
     auth: text(r.auth, d.auth).trim(),
     mode: normalizeA1111Mode(r.mode),
-    family: normalizeA1111Family(r.family),
     model: text(r.model, d.model).trim(),
     sampler: text(r.sampler, d.sampler).trim(),
     // 老值 'Automatic' 与 A1111 的语义 'Normal' 是同一档,统一成后者,免得下拉里悬空
@@ -234,10 +190,6 @@ export function normalizeA1111(raw: unknown, d: A1111Settings): A1111Settings {
       : d.loraExtraNames,
     negativePrompt: text(r.negativePrompt, d.negativePrompt),
     portraitSize: text(r.portraitSize, d.portraitSize) || d.portraitSize,
-    // 不做 id 合法性校验:套词表按族分两套,校验要先知道族,而族本身在归一之后才定。
-    // 面板用 xxxById 查表,查不到就当没选过(见 WebUIPanel 的 presetIdOf)。
-    presetId: text(r.presetId, d.presetId).trim(),
-    sizeId: text(r.sizeId, d.sizeId).trim(),
     landscapeSize: text(r.landscapeSize, d.landscapeSize) || d.landscapeSize,
   };
 }
@@ -620,82 +572,6 @@ export function formatA1111Loras(spec: string | undefined): string {
   return parseA1111Loras(spec)
     .map(entry => `<lora:${entry.name}:${formatLoraWeight(entry.weight)}>`)
     .join(', ');
-}
-
-/**
- * 各底模族的出图参数预设(步数/CFG)。
- *
- * ⚠⚠ 这些数字来自 Nightmare 自己的 `ModelCatalog`,不是估的——
- * `anima_29b_preview` 是 `steps = 8, cfg = 1.0`,因为它的 turbo LoRA 会在**每次渲染时
- * 自动应用**(`ModelSpec.ownLora`),而 Anima 2.9B 走 base 口径要 28 步 CFG 4。
- * 同一份模型,8 步与 28 步的时间差是 95 秒 vs 约 7 分钟(S25 实测,1024²)。
- *
- * ⚠ 所以「一张图 60 多秒」这件事,第一嫌疑不是缺加速 LoRA,而是**步数与 CFG 没调**:
- * 加速能力在 Anima 2.9B 上是默认开着的,但步数仍按面板默认的 28 跑,等于白等。
- */
-export interface A1111SpeedPreset {
-  id: string;
-  family: A1111Family;
-  label: string;
-  steps: number;
-  cfg: number;
-  note: string;
-}
-
-export const A1111_SPEED_PRESETS: A1111SpeedPreset[] = [
-  {
-    id: 'anima29_turbo',
-    family: 'anima',
-    label: 'Anima 2.9B + 内置 turbo · 8 步',
-    steps: 8,
-    cfg: 1,
-    note: 'Nightmare 对 Anima 2.9B 默认就在每次渲染挂 turbo LoRA。官方 LoRA 卡写明「CFG 1、8~12 步」，且挂 turbo 时可以少写质量词；S25 实测 1024² 约 95 秒，base 口径 28 步 CFG 4 要 7 分钟左右。',
-  },
-  {
-    id: 'anima_base',
-    family: 'anima',
-    label: 'Anima 2.9B（base 口径）· 28 步',
-    steps: 28,
-    cfg: 4,
-    note: '不依赖蒸馏时的画质上限；慢，只在要最高细节时用。',
-  },
-  {
-    id: 'anima_lowstep',
-    family: 'anima',
-    label: 'Anima · 12 步速出',
-    steps: 12,
-    cfg: 3.5,
-    note: '中间档：比 8 步稳一点，比 28 步快一倍多。',
-  },
-  {
-    id: 'sdxl_dmd2',
-    family: 'sdxl_tag',
-    label: 'SDXL + dmd2 4step LoRA · 6 步',
-    steps: 6,
-    cfg: 1.5,
-    note: '挂了 dmd2_sdxl_4step_lora 之后用这一档；必须真的在 LoRA 栏选了它，否则 6 步出糊图。',
-  },
-  {
-    id: 'sdxl_tag_std',
-    family: 'sdxl_tag',
-    label: '动漫 SDXL 标准 · 24 步',
-    steps: 24,
-    cfg: 6,
-    note: 'Illustrious/Pony 不带加速 LoRA 时的常规档。',
-  },
-  {
-    id: 'sdxl_real',
-    family: 'sdxl',
-    label: '写实 SDXL 标准 · 26 步',
-    steps: 26,
-    cfg: 5,
-    note: 'Juggernaut/RealVis 一类；CFG 太高会让皮肤发蜡，5~6 之间取。',
-  },
-];
-
-/** 按族取预设(给面板切换时用)。 */
-export function speedPresetsFor(family: A1111Family): A1111SpeedPreset[] {
-  return A1111_SPEED_PRESETS.filter(p => p.family === family);
 }
 
 /** 拼正向提示词:质量词前缀 + tag + 自然语言。 */

@@ -1,3 +1,6 @@
 export { generateImage, backendStatus, captureGenerationSnapshot } from '@/generate';
-export { settings } from '@/state/settings';
-export { buildAutoTagMessages } from '@/autoTag/prompt';
+export { settings, hydrateSettings } from '@/state/settings';
+export { autoTagProfile, buildAutoTagMessages, captureAutoTagEnvironment } from '@/autoTag/prompt';
+export { prepareTargetText } from '@/autoTag/clean';
+export { parseImagePlan } from '@/autoTag/protocol';
+export { parseImageTagContent, serializeImageTag } from '@/st/imageTagRegex';

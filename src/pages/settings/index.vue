@@ -1,15 +1,7 @@
 <script setup lang="ts">
 import BbiSelect from '@/components/BbiSelect.vue';
 import BbiTextarea from '@/components/BbiTextarea.vue';
-import {
-  DEFAULT_SDXL_JAILBREAK,
-  DEFAULT_SDXL_SPEC,
-  DEFAULT_SDXL_TAG_SPEC,
-  DEFAULT_SDXL_TAG_THINKING,
-  DEFAULT_SDXL_THINKING,
-  DEFAULT_WEBUI_SPEC,
-  DEFAULT_WEBUI_THINKING,
-} from '@/backends/animaPrompt';
+import { DEFAULT_MOSS_SPEC, DEFAULT_MOSS_THINKING } from '@/backends/mossPrompt';
 import Collapsible from '@/components/Collapsible.vue';
 import ConfirmDialog from '@/components/ConfirmDialog.vue';
 import Icon from '@/components/Icon.vue';
@@ -30,7 +22,6 @@ import {
   DEFAULT_NAI_V5_THINKING,
   IMAGE_DISPLAY_SIZES,
   newChannel,
-  normalizeA1111SpecScope,
   normalizeAutoTagGrounding,
   sanitizeTagName,
   settings,
@@ -229,68 +220,20 @@ const TAG_PROMPT_METAS: TagPromptMeta[] = [
     macros: NL_SECTION_MACROS,
   },
   {
-    key: 'webuiSpec',
-    label: 'A1111 / Anima 规范',
-    hint: 'A1111 渠道在「读取 Anima 口径」时拼进自动 tag 请求。讲的是 danbooru tag 串、以及「Anima 不吃 (tag:1.2) / :: / []、NAI 吃」这条分界。留空回落内置 Anima 规范。支持 {{#nl}}…{{/nl}} / {{^nl}}…{{/nl}} 条件段。',
-    builtin: DEFAULT_WEBUI_SPEC,
-    macros: NL_SECTION_MACROS,
-  },
-  {
-    key: 'webuiThinking',
-    label: 'A1111 / Anima 思维链',
-    hint: '与「A1111 / Anima 规范」配对：查景别唯一、有无 NAI 权重语法、有无质量词、多人绑定与 negative 克制。留空回落内置。',
-    builtin: DEFAULT_WEBUI_THINKING,
-    macros: NL_SECTION_MACROS,
-  },
-  {
-    key: 'sdxlJailbreak',
-    label: 'SDXL 破限词',
-    hint: 'A1111 渠道在「读取 SDXL 口径」时用它顶替通用破限词。它比通用那份多一节 SDXL 输出口径——破限词是唯一能早于所有材料把「按短句写、负面要短、风格唯一」钉死的位置。留空时：若有通用破限词则用通用那份，否则回落内置 SDXL 版。',
-    builtin: DEFAULT_SDXL_JAILBREAK,
+    key: 'mossSpec',
+    label: 'MOSS-Image 规范',
+    hint: '仅在出图渠道选择 Metheus Local API 时拼入自动 tag 请求。指导 MOSS 使用自然语言 caption 或可选 tag 序列；官方实验性 Layout JSON 当前尚未接入自动配图。NAI 不读取此规范。留空回落内置默认。',
+    builtin: DEFAULT_MOSS_SPEC,
     macros: [],
   },
   {
-    key: 'sdxlSpec',
-    label: 'SDXL 规范',
-    hint: 'A1111 渠道在「读取 SDXL 口径」时拼进自动 tag 请求：连贯英文短句而非 tag 堆、负面 5~8 词、风格词只写一个、1024² 训练且非方图靠裁切所以主体别贴边。留空回落内置 SDXL 规范。支持 {{#nl}}…{{/nl}} / {{^nl}}…{{/nl}} 条件段。',
-    builtin: DEFAULT_SDXL_SPEC,
-    macros: NL_SECTION_MACROS,
-  },
-  {
-    key: 'sdxlThinking',
-    label: 'SDXL 思维链',
-    hint: '与「SDXL 规范」配对：查主提示词是否连贯短句、negative 是否超 8 词、风格词是否唯一、光线色调写足没有、主体是否贴边。留空回落内置。',
-    builtin: DEFAULT_SDXL_THINKING,
-    macros: NL_SECTION_MACROS,
-  },
-  {
-    key: 'sdxlTagSpec',
-    label: '动漫 SDXL 规范（Illustrious / Pony / NoobAI）',
-    hint: '这一族吃 **danbooru tag 串 + 质量词**，不是短句——SDXL 只是架构，词形由训练数据决定。它和「SDXL 规范」（写实向，要短句）是词形相反的两份，别用反了。留空回落内置。支持 {{#nl}}…{{/nl}} / {{^nl}}…{{/nl}} 条件段。',
-    builtin: DEFAULT_SDXL_TAG_SPEC,
-    macros: NL_SECTION_MACROS,
-  },
-  {
-    key: 'sdxlTagThinking',
-    label: '动漫 SDXL 思维链',
-    hint: '与「动漫 SDXL 规范」配对：查输出是不是 tag 串而非长句、质量词是否用了该底模那一套（masterpiece 系 / Pony 的 score_9 系）、表情视线与景别、成人画面的具体 tag。留空回落内置。',
-    builtin: DEFAULT_SDXL_TAG_THINKING,
-    macros: NL_SECTION_MACROS,
+    key: 'mossThinking',
+    label: 'MOSS-Image 思维检查',
+    hint: '只供 Metheus/MOSS 自动提示词生成使用，与 MOSS 规范配套；不影响 NAI、ComfyUI 或直接编辑的提示词。留空回落内置默认。',
+    builtin: DEFAULT_MOSS_THINKING,
+    macros: [],
   },
 ];
-
-// 选择栏里那句「当前生效」:auto 时要说清面板选的是哪族,否则显示「跟随」等于没说。
-const FAMILY_LABEL: Record<string, string> = {
-  anima: 'Anima（danbooru tag 串）',
-  sdxl: '写实 SDXL（连贯英文短句）',
-  sdxl_tag: '动漫 SDXL（danbooru tag 串 + 质量词）',
-};
-const effectiveSpecLabel = computed(() => {
-  const panel = settings.a1111.family;
-  const scope = settings.autoTag.a1111SpecScope;
-  if (scope === 'auto') return `跟随底模族 → ${FAMILY_LABEL[panel]}`;
-  return `已钉死 ${FAMILY_LABEL[scope]}`;
-});
 
 // 正在编辑的提示词;draft 是草稿,点「完成」才写回 settings(取消则丢弃)。
 const editingTagPrompt = ref<TagPromptMeta | null>(null);
@@ -1014,30 +957,10 @@ async function confirmUpdate() {
 
       <!-- 自定义提示词(与柏宝书同款入口,独立成区) -->
       <Collapsible title="自定义提示词" :open="false">
-        <!-- 读取哪一族:A1111 渠道专用。放最上面,因为它决定下面哪些条目会被用到,
-             看不到它会让人以为八份提示词是一次全发出去的。 -->
         <div class="bbi-field">
-          <div class="bbi-field-head">
-            <span class="bbi-field-label">A1111 读取哪一族提示词</span>
-          </div>
-          <select
-            class="bbi-input bbi-select"
-            :value="settings.autoTag.a1111SpecScope"
-            @change="settings.autoTag.a1111SpecScope = normalizeA1111SpecScope(($event.target as HTMLSelectElement).value)"
-          >
-            <option value="auto">跟随渠道面板的底模族（默认）</option>
-            <option value="anima">钉死 Anima 口径（tag 串）</option>
-            <option value="sdxl">钉死写实 SDXL 口径（短句）</option>
-            <option value="sdxl_tag">钉死动漫 SDXL 口径（tag 串 + 质量词）</option>
-          </select>
           <p class="bbi-field-hint">
-            只影响 A1111 渠道读哪一份破限词 / 规范 / 思维链，**不影响出图参数**（尺寸桶、采样器仍在渠道面板按底模族给）。
-            <br />留「跟随」时切底模即切口径；钉死某一族适合：服务端挂着 SDXL 底模但想沿用 Anima 那套词，
-            或者想用同一条对话在两种口径下对比效果，不必来回改面板。
-            <br /><b>写实 SDXL 与动漫 SDXL 要分开选</b>：写实向（Juggernaut / RealVis / CyberRealistic）是
-            caption 训练的，吃连贯英文短句；动漫向（Illustrious / Pony / NoobAI / Animagine）是 danbooru tag
-            训练的，吃 tag 串 + 质量词。这两族词形相反，选错会直接掉画质。
-            <br />当前生效：<b>{{ effectiveSpecLabel }}</b>
+            下方 NAI 规范只用于 NAI 后端，MOSS-Image 规范只用于 Metheus Local API；两套不会互相拼接。
+            普通 A1111 兼容接口不附加 MOSS 模型规范。
           </p>
         </div>
         <ul class="bbi-prompt-list">

@@ -292,5 +292,11 @@
     "根因：上游只发 dist/index.js.map，源码从 sourcesContent 还原；但 map 里存的是经 vite ?raw 转换后的模块，形如 export default \"/* css */\"。上一版把这段原样存成了 src/floor/card.css 与 src/styles/theme.css，于是 import cardCss from \"card.css?raw\" 拿到的是字面量而不是样式——卡片没有宽高约束，图片按原始像素铺开。",
     "修法：把两个文件解包回真实 CSS（card.css 684 行、theme.css 225 行），从构建产物的 dist/index.js 里已确认含 .bbi-figure__img 与 --bbi-figure-max-h 等规则。",
     "加了 9 条回归护栏：三个样式文件不得以 export default 开头、必须有实质内容，且 card.css 必须含 .bbi-figure__img 与 --bbi-figure-max-h，theme.css 必须含 --bbi- 令牌。以后再从 sourcemap 还原 CSS 出错会被测试直接拦住。"
+  ],
+  "0.4.35+a1111.16": [
+    "移除旧版 Anima、SDXL 及动漫 SDXL 的提示词规范、底模族切换、基础词/速度/尺寸预设；历史模型族字段不再保留。手写的服务地址、提示词前缀、负面提示和尺寸继续保留。",
+    "新增只供 Metheus Local API 使用的 MOSS-Image 自动提示词规范与思维检查，普通 A1111-compatible、NAI 和 ComfyUI 不会读取 MOSS 规则；MOSS 默认以 caption 为主，也允许有序 tag 字符串。",
+    "MOSS 提示词资料按 OpenMOSS/MOSS-Image 官方文档整理；Metheus 中的“MOSS”按该模型理解，如目标不是 MOSS-Image，应按实际模型文档调整。官方实验性 Layout JSON 尚未接入自动配图。",
+    "新增当前源码构建的离线测试入口，覆盖后端请求、提示词分流、设置迁移、图像协议和正文依据校验；测试不调用真实模型或付费 API。"
   ]
 }

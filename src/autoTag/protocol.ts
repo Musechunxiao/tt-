@@ -272,6 +272,7 @@ export function parseImagePlan(
   minImages: number,
   maxImages: number,
   markerTargets?: MarkerTargets,
+  requireCompleteAppearance = false,
 ): ImagePlan {
   const parsed = parseObject(raw);
   if (!Array.isArray(parsed.images)) throw new Error('AI 返回的 JSON 缺少 images 数组');
@@ -327,7 +328,7 @@ export function parseImagePlan(
   const visualState = parseVisualState(parsed.visualState);
   return {
     images: limitedImages,
-    changes: parseChanges(parsed.changes, positions),
+    changes: parseChanges(parsed.changes, positions, requireCompleteAppearance),
     ...(visualState ? { visualState } : {}),
   };
 }
@@ -353,18 +354,24 @@ function firstPosition(positions: Map<string, number>): { position: string; sour
 }
 
 /** 建档字段:hair 与 eyes 是二次元身份锚点,缺任一条则该条建档不可用(调用方丢弃)。 */
-function parseNewFields(raw: Record<string, unknown>): string | null {
+function parseNewFields(raw: Record<string, unknown>, requireCompleteAppearance: boolean): string | null {
   const fields: Partial<Record<CharTagField, string>> = {};
   for (const field of CHAR_TAG_FIELDS) {
     const value = raw[field];
     const text = typeof value === 'string' ? value.trim().replace(/[\r\n]+/g, ' ') : '';
     if (text) fields[field] = text;
   }
-  if (fields.fandom?!fields.sex:(!fields.hair || !fields.eyes)) return null;
+  if (requireCompleteAppearance
+    ? (!fields.sex || !fields.hair || !fields.eyes)
+    : (fields.fandom ? !fields.sex : (!fields.hair || !fields.eyes))) return null;
   return JSON.stringify(fields);
 }
 
-function parseChanges(raw: unknown, positions: Map<string, number>): CharChange[] {
+function parseChanges(
+  raw: unknown,
+  positions: Map<string, number>,
+  requireCompleteAppearance: boolean,
+): CharChange[] {
   if (!Array.isArray(raw)) return [];
   const out: CharChange[] = [];
   for (const item of raw) {
@@ -384,7 +391,7 @@ function parseChanges(raw: unknown, positions: Map<string, number>): CharChange[
         ? (o.fields as Record<string, unknown>)
         : null;
     if (field === 'new') {
-      const parsedFields = fields ? parseNewFields(fields) : null;
+      const parsedFields = fields ? parseNewFields(fields, requireCompleteAppearance) : null;
       if (!parsedFields) continue;
       value = parsedFields;
     }

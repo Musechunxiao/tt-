@@ -1,19 +1,18 @@
 {
-  "display_name": "柏宝绘 · A1111/Nightmare",
+  "display_name": "柏宝绘 · A1111 / Metheus",
   "loading_order": 100,
   "requires": [],
   "optional": [],
-  "js": "dist/index.js?ver=0.4.35+a1111.15",
+  "js": "dist/index.js?ver=0.4.35+a1111.16",
   "author": "柏柏",
-  "version": "0.4.35+a1111.15",
+  "version": "0.4.35+a1111.16",
   "homePage": "https://github.com/stilljy-commits/ST-BaiBai-Image",
   "auto_update": false,
   "minimum_client_version": "1.12.13",
   "release_notes": [
-    "修「出图不适配屏幕」：上一版把上游 CSS 写成了 sourcemap 的模块包装（export default \"…\"），卡片样式整块失效，图片失去宽高约束。",
-    "根因：上游只发 dist/index.js.map，源码从 sourcesContent 还原，但 map 里存的是经 vite ?raw 转换后的模块，不是裸 CSS。",
-    "已把 card.css（684 行）与 theme.css（225 行）解包回真实样式，并在构建产物中确认含 .bbi-figure__img 与 --bbi-figure-max-h。",
-    "新增 9 条回归护栏：样式文件不得以 export default 开头、须有实质内容、须含关键规则，以后从 sourcemap 还原出错会被测试直接拦住。"
+    "移除旧版 Anima、SDXL 及动漫 SDXL 的提示词规范、套词/尺寸/速度预设与底模族选择；历史旧字段在设置归一化时不再保留。",
+    "新增仅供 Metheus Local API 使用的 MOSS-Image 提示词规范与自查：普通画面优先连贯 caption，也可使用有序 tag 序列；官方实验性 Layout JSON 尚未接入自动配图。NAI 继续读取自己的独立规范，互不拼接。",
+    "模型说明根据 OpenMOSS/MOSS-Image 一手文档整理；Metheus 中的“MOSS”按 MOSS-Image 处理，若指不同模型需再核对其版本文档。"
   ],
   "css": ""
 }
